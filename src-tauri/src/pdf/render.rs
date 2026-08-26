@@ -4,7 +4,7 @@ use crate::error::AppError;
 use crate::pdf::fonts::load_bundled_font_family;
 use genpdf::elements::{Break, FrameCellDecorator, LinearLayout, Paragraph, TableLayout};
 use genpdf::style::{Color, Style, StyledString};
-use genpdf::{Alignment, Document, Margins, SimplePageDecorator};
+use genpdf::{Alignment, Document, Element as _, Margins, SimplePageDecorator};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
 
@@ -41,7 +41,10 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     let full_num = detail.invoice.full_number.as_deref().unwrap_or("-");
 
     let mut title_p = Paragraph::default();
-    title_p.push(StyledString::new(doc_title, Style::new().bold().with_font_size(16)));
+    title_p.push(StyledString::new(
+        doc_title,
+        Style::new().bold().with_font_size(16),
+    ));
     title_p.set_alignment(Alignment::Center);
     doc.push(title_p);
 
@@ -59,7 +62,9 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
             "Išrašymo data: {}   |   Suteikimo data: {}   |   Terminas: {}",
             detail.invoice.issue_date, detail.invoice.service_date, detail.invoice.due_date
         ),
-        Style::new().with_font_size(9).with_color(Color::Rgb(100, 100, 100)),
+        Style::new()
+            .with_font_size(9)
+            .with_color(Color::Rgb(100, 100, 100)),
     ));
     dates_p.set_alignment(Alignment::Center);
     doc.push(dates_p);
@@ -74,41 +79,83 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     let client = detail.client.as_ref();
 
     let mut seller_box = LinearLayout::vertical();
-    seller_box.push(Paragraph::new(StyledString::new("PARDAVĖJAS:", Style::new().bold().with_font_size(10))));
+    seller_box.push(Paragraph::new(StyledString::new(
+        "PARDAVĖJAS:",
+        Style::new().bold().with_font_size(10),
+    )));
     if let Some(s) = seller {
-        seller_box.push(Paragraph::new(StyledString::new(&s.name, Style::new().bold().with_font_size(10))));
-        seller_box.push(Paragraph::new(StyledString::new(format!("Kodas: {}", s.code), Style::new().with_font_size(9))));
+        seller_box.push(Paragraph::new(StyledString::new(
+            &s.name,
+            Style::new().bold().with_font_size(10),
+        )));
+        seller_box.push(Paragraph::new(StyledString::new(
+            format!("Kodas: {}", s.code),
+            Style::new().with_font_size(9),
+        )));
         if let Some(ref vat) = s.vat_code {
             if !vat.is_empty() {
-                seller_box.push(Paragraph::new(StyledString::new(format!("PVM kodas: {}", vat), Style::new().with_font_size(9))));
+                seller_box.push(Paragraph::new(StyledString::new(
+                    format!("PVM kodas: {}", vat),
+                    Style::new().with_font_size(9),
+                )));
             }
         }
-        seller_box.push(Paragraph::new(StyledString::new(format!("Adresas: {}", s.address), Style::new().with_font_size(9))));
-        seller_box.push(Paragraph::new(StyledString::new(format!("IBAN: {}", s.iban), Style::new().bold().with_font_size(9))));
-        seller_box.push(Paragraph::new(StyledString::new(format!("Bankas: {}", s.bank_name), Style::new().with_font_size(9))));
+        seller_box.push(Paragraph::new(StyledString::new(
+            format!("Adresas: {}", s.address),
+            Style::new().with_font_size(9),
+        )));
+        seller_box.push(Paragraph::new(StyledString::new(
+            format!("IBAN: {}", s.iban),
+            Style::new().bold().with_font_size(9),
+        )));
+        seller_box.push(Paragraph::new(StyledString::new(
+            format!("Bankas: {}", s.bank_name),
+            Style::new().with_font_size(9),
+        )));
         if !s.email.is_empty() {
-            seller_box.push(Paragraph::new(StyledString::new(format!("El. p.: {}", s.email), Style::new().with_font_size(9))));
+            seller_box.push(Paragraph::new(StyledString::new(
+                format!("El. p.: {}", s.email),
+                Style::new().with_font_size(9),
+            )));
         }
     }
 
     let mut client_box = LinearLayout::vertical();
-    client_box.push(Paragraph::new(StyledString::new("PIRKĖJAS:", Style::new().bold().with_font_size(10))));
+    client_box.push(Paragraph::new(StyledString::new(
+        "PIRKĖJAS:",
+        Style::new().bold().with_font_size(10),
+    )));
     if let Some(c) = client {
-        client_box.push(Paragraph::new(StyledString::new(&c.name, Style::new().bold().with_font_size(10))));
+        client_box.push(Paragraph::new(StyledString::new(
+            &c.name,
+            Style::new().bold().with_font_size(10),
+        )));
         if let Some(ref code) = c.code {
             if !code.is_empty() {
-                client_box.push(Paragraph::new(StyledString::new(format!("Kodas: {}", code), Style::new().with_font_size(9))));
+                client_box.push(Paragraph::new(StyledString::new(
+                    format!("Kodas: {}", code),
+                    Style::new().with_font_size(9),
+                )));
             }
         }
         if let Some(ref vat) = c.vat_code {
             if !vat.is_empty() {
-                client_box.push(Paragraph::new(StyledString::new(format!("PVM kodas: {}", vat), Style::new().with_font_size(9))));
+                client_box.push(Paragraph::new(StyledString::new(
+                    format!("PVM kodas: {}", vat),
+                    Style::new().with_font_size(9),
+                )));
             }
         }
-        client_box.push(Paragraph::new(StyledString::new(format!("Adresas: {}", c.address), Style::new().with_font_size(9))));
+        client_box.push(Paragraph::new(StyledString::new(
+            format!("Adresas: {}", c.address),
+            Style::new().with_font_size(9),
+        )));
         if let Some(ref email) = c.email {
             if !email.is_empty() {
-                client_box.push(Paragraph::new(StyledString::new(format!("El. p.: {}", email), Style::new().with_font_size(9))));
+                client_box.push(Paragraph::new(StyledString::new(
+                    format!("El. p.: {}", email),
+                    Style::new().with_font_size(9),
+                )));
             }
         }
     }
@@ -116,7 +163,8 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     let mut row = party_table.row();
     row.push_element(seller_box);
     row.push_element(client_box);
-    row.push().map_err(|e| AppError::Pdf(format!("Klaida kuriant šalių lentelę: {}", e)))?;
+    row.push()
+        .map_err(|e| AppError::Pdf(format!("Klaida kuriant šalių lentelę: {}", e)))?;
     doc.push(party_table);
 
     doc.push(Break::new(1.0));
@@ -127,28 +175,129 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
 
     // Header
     let mut header_row = items_table.row();
-    header_row.push_element(Paragraph::new(StyledString::new("Nr.", Style::new().bold().with_font_size(8))));
-    header_row.push_element(Paragraph::new(StyledString::new("Prekės / Paslaugos aprašymas", Style::new().bold().with_font_size(8))));
-    header_row.push_element(Paragraph::new(StyledString::new("Mato vnt.", Style::new().bold().with_font_size(8))));
-    header_row.push_element(Paragraph::new(StyledString::new("Kiekis", Style::new().bold().with_font_size(8))));
-    header_row.push_element(Paragraph::new(StyledString::new("Kaina be PVM", Style::new().bold().with_font_size(8))));
-    header_row.push_element(Paragraph::new(StyledString::new("PVM %", Style::new().bold().with_font_size(8))));
-    header_row.push_element(Paragraph::new(StyledString::new("PVM suma", Style::new().bold().with_font_size(8))));
-    header_row.push_element(Paragraph::new(StyledString::new("Bendra suma", Style::new().bold().with_font_size(8))));
-    header_row.push().map_err(|e| AppError::Pdf(format!("Lentelės klaida: {}", e)))?;
+    let cell_padding = Margins::trbl(1.5, 1.5, 1.5, 1.5);
+    header_row.push_element(
+        Paragraph::new(StyledString::new(
+            "Nr.",
+            Style::new().bold().with_font_size(8),
+        ))
+        .padded(cell_padding),
+    );
+    header_row.push_element(
+        Paragraph::new(StyledString::new(
+            "Prekės / Paslaugos aprašymas",
+            Style::new().bold().with_font_size(8),
+        ))
+        .padded(cell_padding),
+    );
+    header_row.push_element(
+        Paragraph::new(StyledString::new(
+            "Mato vnt.",
+            Style::new().bold().with_font_size(8),
+        ))
+        .padded(cell_padding),
+    );
+    header_row.push_element(
+        Paragraph::new(StyledString::new(
+            "Kiekis",
+            Style::new().bold().with_font_size(8),
+        ))
+        .padded(cell_padding),
+    );
+    header_row.push_element(
+        Paragraph::new(StyledString::new(
+            "Kaina be PVM",
+            Style::new().bold().with_font_size(8),
+        ))
+        .padded(cell_padding),
+    );
+    header_row.push_element(
+        Paragraph::new(StyledString::new(
+            "PVM %",
+            Style::new().bold().with_font_size(8),
+        ))
+        .padded(cell_padding),
+    );
+    header_row.push_element(
+        Paragraph::new(StyledString::new(
+            "PVM suma",
+            Style::new().bold().with_font_size(8),
+        ))
+        .padded(cell_padding),
+    );
+    header_row.push_element(
+        Paragraph::new(StyledString::new(
+            "Bendra suma",
+            Style::new().bold().with_font_size(8),
+        ))
+        .padded(cell_padding),
+    );
+    header_row
+        .push()
+        .map_err(|e| AppError::Pdf(format!("Lentelės klaida: {}", e)))?;
 
     // Items
     for (idx, item) in detail.items.iter().enumerate() {
         let mut item_row = items_table.row();
-        item_row.push_element(Paragraph::new(StyledString::new(format!("{}", idx + 1), Style::new().with_font_size(8))));
-        item_row.push_element(Paragraph::new(StyledString::new(&item.description, Style::new().with_font_size(8))));
-        item_row.push_element(Paragraph::new(StyledString::new(&item.unit, Style::new().with_font_size(8))));
-        item_row.push_element(Paragraph::new(StyledString::new(format_quantity(item.quantity_micros), Style::new().with_font_size(8))));
-        item_row.push_element(Paragraph::new(StyledString::new(format_money_eur(item.unit_price_cents), Style::new().with_font_size(8))));
-        item_row.push_element(Paragraph::new(StyledString::new(format!("{}%", item.tax_rate_basis_points / 100), Style::new().with_font_size(8))));
-        item_row.push_element(Paragraph::new(StyledString::new(format_money_eur(item.tax_cents), Style::new().with_font_size(8))));
-        item_row.push_element(Paragraph::new(StyledString::new(format_money_eur(item.total_cents), Style::new().bold().with_font_size(8))));
-        item_row.push().map_err(|e| AppError::Pdf(format!("Lentelės klaida: {}", e)))?;
+        item_row.push_element(
+            Paragraph::new(StyledString::new(
+                format!("{}", idx + 1),
+                Style::new().with_font_size(8),
+            ))
+            .padded(cell_padding),
+        );
+        item_row.push_element(
+            Paragraph::new(StyledString::new(
+                &item.description,
+                Style::new().with_font_size(8),
+            ))
+            .padded(cell_padding),
+        );
+        item_row.push_element(
+            Paragraph::new(StyledString::new(
+                &item.unit,
+                Style::new().with_font_size(8),
+            ))
+            .padded(cell_padding),
+        );
+        item_row.push_element(
+            Paragraph::new(StyledString::new(
+                format_quantity(item.quantity_micros),
+                Style::new().with_font_size(8),
+            ))
+            .padded(cell_padding),
+        );
+        item_row.push_element(
+            Paragraph::new(StyledString::new(
+                format_money_eur(item.unit_price_cents),
+                Style::new().with_font_size(8),
+            ))
+            .padded(cell_padding),
+        );
+        item_row.push_element(
+            Paragraph::new(StyledString::new(
+                format!("{}%", item.tax_rate_basis_points / 100),
+                Style::new().with_font_size(8),
+            ))
+            .padded(cell_padding),
+        );
+        item_row.push_element(
+            Paragraph::new(StyledString::new(
+                format_money_eur(item.tax_cents),
+                Style::new().with_font_size(8),
+            ))
+            .padded(cell_padding),
+        );
+        item_row.push_element(
+            Paragraph::new(StyledString::new(
+                format_money_eur(item.total_cents),
+                Style::new().bold().with_font_size(8),
+            ))
+            .padded(cell_padding),
+        );
+        item_row
+            .push()
+            .map_err(|e| AppError::Pdf(format!("Lentelės klaida: {}", e)))?;
     }
 
     doc.push(items_table);
@@ -159,18 +308,36 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     totals_table.set_cell_decorator(FrameCellDecorator::new(false, false, false));
 
     let mut row_sub = totals_table.row();
-    row_sub.push_element(Paragraph::new(StyledString::new("Suma be PVM:", Style::new().bold().with_font_size(9))));
-    row_sub.push_element(Paragraph::new(StyledString::new(format_money_eur(detail.invoice.subtotal_cents), Style::new().with_font_size(9))));
+    row_sub.push_element(Paragraph::new(StyledString::new(
+        "Suma be PVM:",
+        Style::new().bold().with_font_size(9),
+    )));
+    row_sub.push_element(Paragraph::new(StyledString::new(
+        format_money_eur(detail.invoice.subtotal_cents),
+        Style::new().with_font_size(9),
+    )));
     row_sub.push().unwrap();
 
     let mut row_tax = totals_table.row();
-    row_tax.push_element(Paragraph::new(StyledString::new("PVM suma:", Style::new().bold().with_font_size(9))));
-    row_tax.push_element(Paragraph::new(StyledString::new(format_money_eur(detail.invoice.tax_cents), Style::new().with_font_size(9))));
+    row_tax.push_element(Paragraph::new(StyledString::new(
+        "PVM suma:",
+        Style::new().bold().with_font_size(9),
+    )));
+    row_tax.push_element(Paragraph::new(StyledString::new(
+        format_money_eur(detail.invoice.tax_cents),
+        Style::new().with_font_size(9),
+    )));
     row_tax.push().unwrap();
 
     let mut row_tot = totals_table.row();
-    row_tot.push_element(Paragraph::new(StyledString::new("BENDRA MOKĖTINA SUMA:", Style::new().bold().with_font_size(11))));
-    row_tot.push_element(Paragraph::new(StyledString::new(format_money_eur(detail.invoice.total_cents), Style::new().bold().with_font_size(11))));
+    row_tot.push_element(Paragraph::new(StyledString::new(
+        "BENDRA MOKĖTINA SUMA:",
+        Style::new().bold().with_font_size(11),
+    )));
+    row_tot.push_element(Paragraph::new(StyledString::new(
+        format_money_eur(detail.invoice.total_cents),
+        Style::new().bold().with_font_size(11),
+    )));
     row_tot.push().unwrap();
 
     doc.push(totals_table);
@@ -179,16 +346,32 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     // Suma žodžiais
     let words = amount_in_words_lt(detail.invoice.total_cents);
     let mut words_p = Paragraph::default();
-    words_p.push(StyledString::new("Suma žodžiais: ", Style::new().bold().with_font_size(9)));
-    words_p.push(StyledString::new(words, Style::new().italic().with_font_size(9)));
+    words_p.push(StyledString::new(
+        "Suma žodžiais: ",
+        Style::new().bold().with_font_size(9),
+    ));
+    words_p.push(StyledString::new(
+        words,
+        Style::new().italic().with_font_size(9),
+    ));
     doc.push(words_p);
 
     // Teisinės nuorodos / PVM pagrindas iš tax_snapshot_json
     let mut legal_refs: Vec<String> = Vec::new();
     if let Some(ref tax_json) = detail.invoice.tax_snapshot_json {
-        if let Ok(tax_profiles) = serde_json::from_str::<Vec<crate::domain::contracts::TaxProfile>>(tax_json) {
-            let used_profile_ids: std::collections::HashSet<_> = detail.items.iter().filter_map(|it| it.tax_profile_id.as_ref()).collect();
-            let used_rates: std::collections::HashSet<_> = detail.items.iter().map(|it| it.tax_rate_basis_points).collect();
+        if let Ok(tax_profiles) =
+            serde_json::from_str::<Vec<crate::domain::contracts::TaxProfile>>(tax_json)
+        {
+            let used_profile_ids: std::collections::HashSet<_> = detail
+                .items
+                .iter()
+                .filter_map(|it| it.tax_profile_id.as_ref())
+                .collect();
+            let used_rates: std::collections::HashSet<_> = detail
+                .items
+                .iter()
+                .map(|it| it.tax_rate_basis_points)
+                .collect();
             for tp in &tax_profiles {
                 if used_profile_ids.contains(&tp.id) || used_rates.contains(&tp.rate_basis_points) {
                     if let Some(ref lr) = tp.legal_reference {
@@ -204,8 +387,14 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     if !legal_refs.is_empty() {
         doc.push(Break::new(0.3));
         let mut lr_p = Paragraph::default();
-        lr_p.push(StyledString::new("PVM taikymo pagrindas / Teisinė nuoroda: ", Style::new().bold().with_font_size(8)));
-        lr_p.push(StyledString::new(legal_refs.join("; "), Style::new().italic().with_font_size(8)));
+        lr_p.push(StyledString::new(
+            "PVM taikymo pagrindas / Teisinė nuoroda: ",
+            Style::new().bold().with_font_size(8),
+        ));
+        lr_p.push(StyledString::new(
+            legal_refs.join("; "),
+            Style::new().italic().with_font_size(8),
+        ));
         doc.push(lr_p);
     }
 
@@ -213,29 +402,14 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
         if !notes.trim().is_empty() {
             doc.push(Break::new(0.3));
             let mut notes_p = Paragraph::default();
-            notes_p.push(StyledString::new("Pastabos: ", Style::new().bold().with_font_size(8)));
+            notes_p.push(StyledString::new(
+                "Pastabos: ",
+                Style::new().bold().with_font_size(8),
+            ));
             notes_p.push(StyledString::new(notes, Style::new().with_font_size(8)));
             doc.push(notes_p);
         }
     }
-
-    doc.push(Break::new(1.0));
-
-    // Parašai
-    let mut sign_table = TableLayout::new(vec![1, 1]);
-    sign_table.set_cell_decorator(FrameCellDecorator::new(false, false, false));
-
-    let mut s_row = sign_table.row();
-    let mut sign_seller = Paragraph::default();
-    sign_seller.push(StyledString::new("Sąskaitą išrašė: _____________________", Style::new().with_font_size(8)));
-    s_row.push_element(sign_seller);
-
-    let mut sign_client = Paragraph::default();
-    sign_client.push(StyledString::new("Sąskaitą priėmė: _____________________", Style::new().with_font_size(8)));
-    s_row.push_element(sign_client);
-    s_row.push().unwrap();
-
-    doc.push(sign_table);
 
     // Render to buffer
     let mut buffer = Cursor::new(Vec::new());

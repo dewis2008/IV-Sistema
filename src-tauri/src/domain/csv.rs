@@ -1,12 +1,26 @@
 use crate::domain::contracts::{Client, Invoice};
 
 pub fn escape_csv_field(field: &str) -> String {
-    let needs_quotes = field.contains(';') || field.contains('"') || field.contains('\n') || field.contains('\r');
-    if needs_quotes {
-        let escaped = field.replace('"', "\"\"");
-        format!("\"{}\"", escaped)
+    let trimmed = field.trim_start();
+    let is_formula = field.starts_with(['=', '+', '-', '@', '\t', '\r'])
+        || trimmed.starts_with(['=', '+', '-', '@', '\t', '\r']);
+
+    let sanitized = if is_formula {
+        format!("'{field}")
     } else {
         field.to_string()
+    };
+
+    let needs_quotes = sanitized.contains(';')
+        || sanitized.contains('"')
+        || sanitized.contains('\n')
+        || sanitized.contains('\r');
+
+    if needs_quotes {
+        let escaped = sanitized.replace('"', "\"\"");
+        format!("\"{escaped}\"")
+    } else {
+        sanitized
     }
 }
 
@@ -84,6 +98,17 @@ mod tests {
         assert_eq!(escape_csv_field("Paprastas"), "Paprastas");
         assert_eq!(escape_csv_field("Su;kabliataškiu"), "\"Su;kabliataškiu\"");
         assert_eq!(escape_csv_field("Su \"kabučių\""), "\"Su \"\"kabučių\"\"\"");
+    }
+
+    #[test]
+    fn test_escape_csv_formula_injection() {
+        assert_eq!(escape_csv_field("=1+1"), "'=1+1");
+        assert_eq!(escape_csv_field(" =SUM(A1)"), "' =SUM(A1)");
+        assert_eq!(escape_csv_field("+37060000000"), "'+37060000000");
+        assert_eq!(escape_csv_field("-100"), "'-100");
+        assert_eq!(escape_csv_field("@SUM(B1:B5)"), "'@SUM(B1:B5)");
+        assert_eq!(escape_csv_field("\tcmd"), "'\tcmd");
+        assert_eq!(escape_csv_field("=cmd;'test'"), "\"'=cmd;'test'\"");
     }
 
     #[test]

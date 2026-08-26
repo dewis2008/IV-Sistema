@@ -29,6 +29,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0004_payments_credit",
         sql: include_str!("../../migrations/0004_payments_credit.sql"),
     },
+    Migration {
+        version: 5,
+        name: "0005_fix_issued_triggers",
+        sql: include_str!("../../migrations/0005_fix_issued_triggers.sql"),
+    },
 ];
 
 fn compute_checksum(sql: &str) -> String {
@@ -107,9 +112,78 @@ mod tests {
         run_migrations(&mut conn).unwrap();
 
         let ver = get_current_schema_version(&conn).unwrap();
-        assert_eq!(ver, 4);
+        assert_eq!(ver, 5);
 
         // Pakartotinis paleidimas yra idempotentinis
         assert!(run_migrations(&mut conn).is_ok());
+    }
+
+    #[test]
+    fn test_issued_invoice_immutability_triggers() {
+        let mut conn = open_in_memory().unwrap();
+        run_migrations(&mut conn).unwrap();
+
+        // Sukuriame pardavėją ir pirkėją
+        conn.execute(
+            "INSERT INTO seller_profiles (id, name, code, is_vat_payer, address, email, phone, iban, bank_name, is_active)
+             VALUES ('seller-1', 'Pardavėjas', '123456789', 0, 'Adresas 1', 'seller@test.lt', '+37060000000', 'LT123', 'Bankas', 1)",
+            [],
+        ).unwrap();
+
+        conn.execute(
+            "INSERT INTO clients (id, client_type, name, address, is_archived)
+             VALUES ('client-1', 'company', 'Klientas', 'Adresas 2', 0)",
+            [],
+        ).unwrap();
+
+        // 1. Juodraštis - leidžia modifikuoti ir trinti
+        conn.execute(
+            "INSERT INTO invoices (id, seller_profile_id, client_id, kind, status, issue_date, service_date, due_date)
+             VALUES ('inv-draft', 'seller-1', 'client-1', 'invoice', 'draft', '2026-08-26', '2026-08-26', '2026-09-09')",
+            [],
+        ).unwrap();
+
+        conn.execute(
+            "INSERT INTO invoice_items (id, invoice_id, position, description, quantity_micros, unit_price_cents, tax_rate_basis_points)
+             VALUES ('item-draft', 'inv-draft', 1, 'Prekė', 1000000, 1000, 0)",
+            [],
+        ).unwrap();
+
+        // Modifikuojame juodraštį
+        assert!(conn.execute("UPDATE invoices SET notes = 'Pakeista' WHERE id = 'inv-draft'", []).is_ok());
+        assert!(conn.execute("UPDATE invoice_items SET description = 'Pakeista prekė' WHERE id = 'item-draft'", []).is_ok());
+
+        // 2. Išrašyta sąskaita
+        conn.execute(
+            "INSERT INTO invoices (id, seller_profile_id, client_id, kind, status, issue_date, service_date, due_date)
+             VALUES ('inv-issued', 'seller-1', 'client-1', 'invoice', 'issued', '2026-08-26', '2026-08-26', '2026-09-09')",
+            [],
+        ).unwrap();
+
+        conn.execute(
+            "INSERT INTO invoice_items (id, invoice_id, position, description, quantity_micros, unit_price_cents, tax_rate_basis_points)
+             VALUES ('item-issued', 'inv-issued', 1, 'Paslauga', 1000000, 5000, 2100)",
+            [],
+        ).unwrap();
+
+        // Trigeris 1: draudžia atnaujinti bet kurį lauką išrašytoje sąskaitoje
+        let res_upd_notes = conn.execute("UPDATE invoices SET notes = 'Bandymas' WHERE id = 'inv-issued'", []);
+        assert!(res_upd_notes.is_err(), "Turėjo užblokuoti notes atnaujinimą išrašytai sąskaitai");
+
+        // Trigeris 1: draudžia pakeisti statusą atgal į draft
+        let res_upd_status = conn.execute("UPDATE invoices SET status = 'draft' WHERE id = 'inv-issued'", []);
+        assert!(res_upd_status.is_err(), "Turėjo užblokuoti status pakeitimą į draft");
+
+        // Trigeris 2: draudžia trinti išrašytą sąskaitą
+        let res_del_inv = conn.execute("DELETE FROM invoices WHERE id = 'inv-issued'", []);
+        assert!(res_del_inv.is_err(), "Turėjo užblokuoti išrašytos sąskaitos trynimą");
+
+        // Trigeris 3: draudžia atnaujinti išrašytos sąskaitos eilutes
+        let res_upd_item = conn.execute("UPDATE invoice_items SET description = 'Bandymas' WHERE id = 'item-issued'", []);
+        assert!(res_upd_item.is_err(), "Turėjo užblokuoti išrašytos sąskaitos eilutės atnaujinimą");
+
+        // Trigeris 4: draudžia trinti išrašytos sąskaitos eilutes
+        let res_del_item = conn.execute("DELETE FROM invoice_items WHERE id = 'item-issued'", []);
+        assert!(res_del_item.is_err(), "Turėjo užblokuoti išrašytos sąskaitos eilutės trynimą");
     }
 }

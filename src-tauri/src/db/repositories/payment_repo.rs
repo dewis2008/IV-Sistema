@@ -133,14 +133,13 @@ pub fn reverse_payment(
         let mut stmt = conn.prepare(
             "SELECT invoice_id, amount_cents FROM payments WHERE id = ?1",
         )?;
-        let res = stmt.query_row(params![req.payment_id], |row| {
+        stmt.query_row(params![req.payment_id], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, i64>(1)?,
             ))
         })
-        .map_err(|_| AppError::NotFound("Mokėjimas nerastas".into()))?;
-        res
+        .map_err(|_| AppError::NotFound("Mokėjimas nerastas".into()))?
     };
 
     if orig_amount <= 0 {

@@ -55,13 +55,16 @@ export function InvoiceEditorModal({
   const [notes, setNotes] = useState('');
   const [paymentTerms, setPaymentTerms] = useState('Pavedimu');
 
+  const defaultTaxProfile = taxProfiles.find((tp) => tp.isDefault) || taxProfiles[0];
+
   const [items, setItems] = useState<EditableItem[]>([
     {
       description: '',
       unit: 'vnt.',
       quantityStr: '1',
       unitPriceStr: '0,00',
-      taxRateBp: activeSeller?.isVatPayer ? 2100 : 0,
+      taxRateBp: defaultTaxProfile ? defaultTaxProfile.rateBasisPoints : activeSeller?.isVatPayer ? 2100 : 0,
+      taxProfileId: defaultTaxProfile?.id,
     },
   ]);
 
@@ -119,17 +122,19 @@ export function InvoiceEditorModal({
       setDueDate(addDaysToDate(getTodayDateString(), 14));
       setNotes('');
       setPaymentTerms('Pavedimu');
+      const defTp = taxProfiles.find((tp) => tp.isDefault) || taxProfiles[0];
       setItems([
         {
           description: '',
           unit: 'vnt.',
           quantityStr: '1',
           unitPriceStr: '0,00',
-          taxRateBp: activeSeller?.isVatPayer ? 2100 : 0,
+          taxRateBp: defTp ? defTp.rateBasisPoints : activeSeller?.isVatPayer ? 2100 : 0,
+          taxProfileId: defTp?.id,
         },
       ]);
     }
-  }, [invoiceDetail, isOpen, activeSeller]);
+  }, [invoiceDetail, isOpen, activeSeller, taxProfiles]);
 
   // Realaus laiko eilučių ir sumų skaičiavimas
   const calculatedItems = items.map((it) => {
@@ -149,6 +154,7 @@ export function InvoiceEditorModal({
   const totals = calculateDocumentTotals(calculatedItems);
 
   const handleAddItem = () => {
+    const defaultTaxProfile = taxProfiles.find((tp) => tp.isDefault) || taxProfiles[0];
     setItems((prev) => [
       ...prev,
       {
@@ -156,7 +162,8 @@ export function InvoiceEditorModal({
         unit: 'vnt.',
         quantityStr: '1',
         unitPriceStr: '0,00',
-        taxRateBp: activeSeller?.isVatPayer ? 2100 : 0,
+        taxRateBp: defaultTaxProfile ? defaultTaxProfile.rateBasisPoints : activeSeller?.isVatPayer ? 2100 : 0,
+        taxProfileId: defaultTaxProfile?.id,
       },
     ]);
   };
@@ -384,13 +391,19 @@ export function InvoiceEditorModal({
                         {activeSeller?.isVatPayer && (
                           <td className="p-2">
                             <Select
-                              value={item.taxRateBp}
-                              onChange={(e) => updateItem(idx, 'taxRateBp', parseInt(e.target.value, 10))}
+                              value={item.taxProfileId || taxProfiles.find((tp) => tp.rateBasisPoints === item.taxRateBp)?.id || ''}
+                              onChange={(e) => {
+                                const selectedTp = taxProfiles.find((tp) => tp.id === e.target.value);
+                                if (selectedTp) {
+                                  updateItem(idx, 'taxRateBp', selectedTp.rateBasisPoints);
+                                  updateItem(idx, 'taxProfileId', selectedTp.id);
+                                }
+                              }}
                               className="h-7 text-center"
                             >
                               {taxProfiles.map((tp) => (
-                                <option key={tp.id} value={tp.rateBasisPoints}>
-                                  {tp.rateBasisPoints / 100}%
+                                <option key={tp.id} value={tp.id}>
+                                  {tp.name} ({tp.rateBasisPoints / 100}%)
                                 </option>
                               ))}
                             </Select>

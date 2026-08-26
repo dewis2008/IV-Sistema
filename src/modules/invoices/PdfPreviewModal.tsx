@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { getInvoicePdfBytes, saveInvoicePdfToPath } from '@/lib/ipc';
@@ -13,6 +15,42 @@ interface PdfPreviewModalProps {
   onClose: () => void;
 }
 
+function PdfPage({ document, pageNumber }: { document: PDFDocumentProxy; pageNumber: number }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
+  useEffect(() => {
+    let renderTask: RenderTask | undefined;
+    let cancelled = false;
+
+    const renderPage = async () => {
+      const page = await document.getPage(pageNumber);
+      if (cancelled || !canvasRef.current) return;
+
+      const pixelRatio = window.devicePixelRatio || 1;
+      const viewport = page.getViewport({ scale: 1.25 * pixelRatio });
+      const canvas = canvasRef.current;
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      canvas.style.width = `${viewport.width / pixelRatio}px`;
+      canvas.style.height = `${viewport.height / pixelRatio}px`;
+
+      renderTask = page.render({ canvas, viewport });
+      await renderTask.promise;
+    };
+
+    renderPage().catch((error) => {
+      if (!cancelled) console.error('Nepavyko atvaizduoti PDF puslapio:', error);
+    });
+
+    return () => {
+      cancelled = true;
+      renderTask?.cancel();
+    };
+  }, [document, pageNumber]);
+
+  return <canvas ref={canvasRef} className="block max-w-full bg-white shadow-sm" />;
+}
+
 export function PdfPreviewModal({
   isOpen,
   invoiceId,
@@ -20,35 +58,44 @@ export function PdfPreviewModal({
   onClose,
 }: PdfPreviewModalProps) {
   const toast = useToast();
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-
-  const loadPdf = async () => {
-    try {
-      setIsLoading(true);
-      const bytes = await getInvoicePdfBytes(invoiceId);
-      const uint8Array = new Uint8Array(bytes);
-      const blob = new Blob([uint8Array], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      setBlobUrl(url);
-    } catch (err: any) {
-      toast.error('Klaida', err?.message || 'Nepavyko sugeneruoti PDF');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    let cancelled = false;
+    let loadingTask: PDFDocumentLoadingTask | null = null;
+
     if (isOpen) {
-      loadPdf();
+      setIsLoading(true);
+      setPdfDocument(null);
+
+      Promise.all([getInvoicePdfBytes(invoiceId), import('pdfjs-dist')])
+        .then(async ([bytes, pdfjs]) => {
+          pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+          loadingTask = pdfjs.getDocument({ data: new Uint8Array(bytes) });
+          const loadedDocument = await loadingTask.promise;
+
+          if (cancelled) {
+            await loadingTask.destroy();
+            return;
+          }
+
+          setPdfDocument(loadedDocument);
+        })
+        .catch((err: any) => {
+          if (!cancelled) toast.error('Klaida', err?.message || 'Nepavyko sugeneruoti PDF');
+        })
+        .finally(() => {
+          if (!cancelled) setIsLoading(false);
+        });
     }
+
     return () => {
-      if (blobUrl) {
-        URL.revokeObjectURL(blobUrl);
-        setBlobUrl(null);
-      }
+      cancelled = true;
+      void loadingTask?.destroy();
     };
-  }, [isOpen, invoiceId]);
+  }, [isOpen, invoiceId, reloadKey]);
 
   const handleSaveToDisk = async () => {
     try {
@@ -83,11 +130,11 @@ export function PdfPreviewModal({
           </div>
 
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={loadPdf} disabled={isLoading}>
+            <Button variant="outline" size="sm" onClick={() => setReloadKey((key) => key + 1)} disabled={isLoading}>
               <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${isLoading ? 'animate-spin' : ''}`} />
               Atnaujinti
             </Button>
-            <Button size="sm" onClick={handleSaveToDisk} disabled={isLoading || !blobUrl}>
+            <Button size="sm" onClick={handleSaveToDisk} disabled={isLoading || !pdfDocument}>
               <Download className="h-3.5 w-3.5 mr-1.5" />
               Išsaugoti PDF į diską
             </Button>
@@ -101,12 +148,12 @@ export function PdfPreviewModal({
               <RefreshCw className="h-4 w-4 animate-spin text-primary" />
               Kraunamas dokumento PDF...
             </div>
-          ) : blobUrl ? (
-            <iframe
-              src={`${blobUrl}#toolbar=1&navpanes=0`}
-              className="h-full w-full border-0"
-              title="PDF Preview"
-            />
+          ) : pdfDocument ? (
+            <div className="h-full w-full overflow-auto p-4 flex flex-col items-center gap-4">
+              {Array.from({ length: pdfDocument.numPages }, (_, index) => (
+                <PdfPage key={index + 1} document={pdfDocument} pageNumber={index + 1} />
+              ))}
+            </div>
           ) : (
             <div className="text-xs text-destructive">Nepavyko atvaizduoti PDF</div>
           )}

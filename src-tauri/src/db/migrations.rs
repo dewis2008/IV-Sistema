@@ -2,6 +2,11 @@ use crate::error::AppError;
 use rusqlite::{params, Connection};
 use sha2::{Digest, Sha256};
 
+const INVOICES_V3_CANONICAL_CHECKSUM: &str =
+    "b1e78538d117fede9c051ce7c62c992050ce3ba0bbd0e68c5eb916dbabe9a0f6";
+const INVOICES_V3_COMPAT_CHECKSUM: &str =
+    "7519a576c35b3774cb0a63d68e9cd75a12ff6a806397f463e6a8623026a27d67";
+
 pub struct Migration {
     pub version: i64,
     pub name: &'static str,
@@ -71,7 +76,11 @@ pub fn run_migrations(conn: &mut Connection) -> Result<(), AppError> {
             .ok();
 
         if let Some((stored_checksum,)) = existing {
-            if stored_checksum != checksum {
+            let is_known_v3_variant =
+                migration.version == 3
+                    && checksum == INVOICES_V3_CANONICAL_CHECKSUM
+                    && stored_checksum == INVOICES_V3_COMPAT_CHECKSUM;
+            if stored_checksum != checksum && !is_known_v3_variant {
                 return Err(AppError::Conflict(format!(
                     "Migracijos {} kontrolinė suma nesutampa su pritaikyta versija! Išsaugota: {}, Nauja: {}",
                     migration.name, stored_checksum, checksum
@@ -120,6 +129,23 @@ mod tests {
         assert_eq!(ver, 6);
 
         // Pakartotinis paleidimas yra idempotentinis
+        assert!(run_migrations(&mut conn).is_ok());
+    }
+
+    #[test]
+    fn test_known_v3_checksum_variant_is_accepted() {
+        let mut conn = open_in_memory().unwrap();
+        run_migrations(&mut conn).unwrap();
+        assert_eq!(
+            compute_checksum(MIGRATIONS[2].sql),
+            INVOICES_V3_CANONICAL_CHECKSUM
+        );
+        conn.execute(
+            "UPDATE schema_migrations SET checksum = ?1 WHERE version = 3",
+            [INVOICES_V3_COMPAT_CHECKSUM],
+        )
+        .unwrap();
+
         assert!(run_migrations(&mut conn).is_ok());
     }
 

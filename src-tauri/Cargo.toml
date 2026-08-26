@@ -4,6 +4,7 @@ version = "1.0.0"
 description = "Offline sąskaitų faktūrų valdymo sistema macOS"
 authors = ["IV Sistema Team"]
 edition = "2021"
+default-run = "iv-sistema"
 
 [lib]
 name = "iv_sistema_lib"

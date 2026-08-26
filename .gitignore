@@ -1,0 +1,20 @@
+# Dependencies and package-manager cache
+node_modules/
+.pnpm-store/
+
+# Build artifacts
+dist/
+src-tauri/target/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Editor and operating-system metadata
+.idea/
+.vscode/
+.DS_Store
+
+# Logs
+*.log

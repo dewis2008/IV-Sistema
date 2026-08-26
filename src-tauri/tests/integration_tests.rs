@@ -1,0 +1,201 @@
+use iv_sistema_lib::backup::archive::create_backup;
+use iv_sistema_lib::backup::restore::restore_backup;
+use iv_sistema_lib::db::connection::open_connection;
+use iv_sistema_lib::db::migrations::run_migrations;
+use iv_sistema_lib::db::repositories::client_repo::save_client;
+use iv_sistema_lib::db::repositories::invoice_repo::{
+    create_credit_note, get_invoice_detail, issue_invoice, save_draft,
+};
+use iv_sistema_lib::db::repositories::payment_repo::{record_payment, reverse_payment};
+use iv_sistema_lib::db::repositories::seller_repo::save_seller;
+use iv_sistema_lib::db::repositories::series_repo::list_series;
+use iv_sistema_lib::domain::contracts::{
+    CreateCreditNoteRequest, InvoiceItemInput, RecordPaymentRequest, ReversePaymentRequest,
+    SaveClientRequest, SaveDraftRequest, SaveSellerProfileRequest,
+};
+use tempfile::tempdir;
+
+#[test]
+fn test_complete_invoice_lifecycle_and_triggers() {
+    let dir = tempdir().unwrap();
+    let db_path = dir.path().join("test_lifecycle.db");
+
+    let mut conn = open_connection(&db_path).unwrap();
+    run_migrations(&mut conn).unwrap();
+
+    // 1. Sukuriame pardavėją (automatiškai sukuria numatytąsias SF ir KS serijas)
+    let seller = save_seller(
+        &mut conn,
+        &SaveSellerProfileRequest {
+            id: None,
+            name: "Jonas Jonaitis".into(),
+            code: "39001010000".into(),
+            is_vat_payer: true,
+            vat_code: Some("LT100001234512".into()),
+            address: "Gedimino pr. 1, Vilnius".into(),
+            iban: "LT123456789012345678".into(),
+            bank_name: "Swedbank".into(),
+            email: "jonas@example.lt".into(),
+            phone: "+37060000000".into(),
+            logo_data_url: None,
+            is_active: true,
+        },
+    )
+    .unwrap();
+
+    // 2. Sukuriame pirkėją
+    let client = save_client(
+        &mut conn,
+        &SaveClientRequest {
+            id: None,
+            client_type: "company".into(),
+            name: "UAB Verslas".into(),
+            code: Some("300000001".into()),
+            vat_code: Some("LT300000001".into()),
+            address: "Savanorių pr. 10, Kaunas".into(),
+            email: Some("info@verslas.lt".into()),
+            phone: None,
+            notes: None,
+            is_archived: false,
+        },
+    )
+    .unwrap();
+
+    // 3. Gauname sukurtas serijas
+    let all_series = list_series(&conn, &seller.id).unwrap();
+    let series = all_series.iter().find(|s| s.doc_type == "invoice").unwrap();
+    let credit_series = all_series.iter().find(|s| s.doc_type == "credit_note").unwrap();
+
+    // 4. Išsaugome juodraštį
+    let draft = save_draft(
+        &mut conn,
+        &SaveDraftRequest {
+            id: None,
+            seller_profile_id: seller.id.clone(),
+            client_id: client.id.clone(),
+            series_id: Some(series.id.clone()),
+            issue_date: "2026-08-26".into(),
+            service_date: "2026-08-26".into(),
+            due_date: "2026-09-09".into(),
+            notes: Some("Ačiū už bendradarbiavimą".into()),
+            payment_terms: Some("Pavedimu".into()),
+            items: vec![
+                InvoiceItemInput {
+                    id: None,
+                    description: "Programavimo paslaugos".into(),
+                    unit: "val.".into(),
+                    quantity_micros: 10_000_000, // 10 val.
+                    unit_price_cents: 5000,      // 50.00 € / val.
+                    tax_rate_basis_points: 2100, // 21%
+                    tax_profile_id: None,
+                },
+                InvoiceItemInput {
+                    id: None,
+                    description: "Konsultacijos".into(),
+                    unit: "val.".into(),
+                    quantity_micros: 2_000_000, // 2 val.
+                    unit_price_cents: 8000,     // 80.00 € / val.
+                    tax_rate_basis_points: 2100,
+                    tax_profile_id: None,
+                },
+            ],
+        },
+    )
+    .unwrap();
+
+    assert_eq!(draft.invoice.status, "draft");
+    assert_eq!(draft.invoice.subtotal_cents, 66000); // 500.00 + 160.00 = 660.00 €
+    assert_eq!(draft.invoice.tax_cents, 13860);      // 660 * 0.21 = 138.60 €
+    assert_eq!(draft.invoice.total_cents, 79860);    // 798.60 €
+
+    // 5. Išrašome sąskaitą faktūrą
+    let issued = issue_invoice(&mut conn, &draft.invoice.id, &series.id).unwrap();
+    assert_eq!(issued.invoice.status, "issued");
+    assert_eq!(issued.invoice.full_number.as_deref(), Some("IV-0001"));
+    assert!(issued.invoice.canonical_hash.is_some());
+
+    // 6. Tikriname SQLite immutability trigerį (tiesioginis UPDATE privalo nukristi)
+    let trigger_res = conn.execute(
+        "UPDATE invoices SET total_cents = 0 WHERE id = ?1",
+        [&issued.invoice.id],
+    );
+    assert!(trigger_res.is_err(), "Triggeris privalėjo užblokuoti issued sąskaitos modifikavimą");
+
+    // 7. Užregistruojame dalinį mokėjimą
+    let p1 = record_payment(
+        &mut conn,
+        &RecordPaymentRequest {
+            invoice_id: issued.invoice.id.clone(),
+            amount_cents: 30000, // 300.00 €
+            payment_date: "2026-08-27".into(),
+            payment_method: "bank_transfer".into(),
+            reference_number: Some("BANK-12345".into()),
+            notes: None,
+        },
+    )
+    .unwrap();
+
+    let detail_after_p1 = get_invoice_detail(&conn, &issued.invoice.id).unwrap();
+    assert_eq!(detail_after_p1.invoice.paid_cents, 30000);
+    assert_eq!(detail_after_p1.invoice.payment_status, "partial");
+
+    // 8. Atšaukiame mokėjimą (reversas)
+    let _reversal = reverse_payment(
+        &mut conn,
+        &ReversePaymentRequest {
+            payment_id: p1.id.clone(),
+            reason: "Klaidingas pavedimas".into(),
+        },
+    )
+    .unwrap();
+
+    let detail_after_rev = get_invoice_detail(&conn, &issued.invoice.id).unwrap();
+    assert_eq!(detail_after_rev.invoice.paid_cents, 0);
+    assert_eq!(detail_after_rev.invoice.payment_status, "unpaid");
+
+    // 9. Išrašome kreditinę sąskaitą
+    let credit_doc = create_credit_note(
+        &mut conn,
+        &CreateCreditNoteRequest {
+            original_invoice_id: issued.invoice.id.clone(),
+            series_id: credit_series.id.clone(),
+            issue_date: "2026-08-28".into(),
+            reason: "Klaidų taisymas".into(),
+            items: vec![InvoiceItemInput {
+                id: None,
+                description: "Programavimo paslaugų atšaukimas".into(),
+                unit: "val.".into(),
+                quantity_micros: 2_000_000, // 2 val.
+                unit_price_cents: 5000,
+                tax_rate_basis_points: 2100,
+                tax_profile_id: None,
+            }],
+        },
+    )
+    .unwrap();
+
+    assert_eq!(credit_doc.invoice.status, "issued");
+    assert_eq!(credit_doc.invoice.kind, "credit_note");
+    assert_eq!(credit_doc.invoice.full_number.as_deref(), Some("KS-0001"));
+    assert_eq!(credit_doc.invoice.total_cents, -12100); // -(100 + 21) = -121.00 €
+
+    // 10. Tikriname šifruotos atsarginės kopijos sukūrimą ir atstatymą
+    let pdf_dir = dir.path().join("pdfs");
+    std::fs::create_dir_all(&pdf_dir).unwrap();
+    let backup_file = dir.path().join("backup.ivbackup");
+    let password = "SuperSecretPassword123!";
+
+    let backup_res = create_backup(&conn, &pdf_dir, &backup_file, password).unwrap();
+    assert!(backup_res.file_size_bytes > 0);
+    assert!(!backup_res.checksum_sha256.is_empty());
+
+    // Išvalome DB ir atstatome
+    let restore_dir = dir.path().join("restore_test");
+    std::fs::create_dir_all(&restore_dir).unwrap();
+    let target_db = restore_dir.join("restored.db");
+    let target_pdfs = restore_dir.join("restored_pdfs");
+
+    let restore_res = restore_backup(&conn, &target_db, &target_pdfs, &backup_file, password).unwrap();
+    assert_eq!(restore_res.restored_invoices, 2);
+    assert_eq!(restore_res.restored_clients, 1);
+}

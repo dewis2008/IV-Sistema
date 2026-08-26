@@ -1,0 +1,95 @@
+use crate::domain::contracts::{Client, Invoice};
+
+pub fn escape_csv_field(field: &str) -> String {
+    let needs_quotes = field.contains(';') || field.contains('"') || field.contains('\n') || field.contains('\r');
+    if needs_quotes {
+        let escaped = field.replace('"', "\"\"");
+        format!("\"{}\"", escaped)
+    } else {
+        field.to_string()
+    }
+}
+
+pub fn format_cents_for_csv(cents: i64) -> String {
+    let is_negative = cents < 0;
+    let abs_cents = cents.abs();
+    let euros = abs_cents / 100;
+    let rem = abs_cents % 100;
+    let prefix = if is_negative { "-" } else { "" };
+    format!("{}{},{:02}", prefix, euros, rem)
+}
+
+pub fn export_invoices_to_csv(invoices: &[Invoice]) -> String {
+    let mut out = String::new();
+    // UTF-8 BOM
+    out.push('\u{FEFF}');
+
+    // Header
+    out.push_str("Tipas;Dokumento Nr.;Serija;Numeris;Būsena;Išrašymo data;Paslaugos data;Terminas;Suma be PVM (€);PVM suma (€);Bendra suma (€);Apmokėta (€);Apmokėjimo būsena;Pastabos\n");
+
+    for inv in invoices {
+        let row = format!(
+            "{};{};{};{};{};{};{};{};{};{};{};{};{};{}\n",
+            escape_csv_field(if inv.kind == "credit_note" { "Kreditinė" } else { "Sąskaita" }),
+            escape_csv_field(inv.full_number.as_deref().unwrap_or("")),
+            escape_csv_field(inv.series.as_deref().unwrap_or("")),
+            inv.number.map(|n| n.to_string()).unwrap_or_default(),
+            escape_csv_field(if inv.status == "issued" { "Išrašyta" } else { "Juodraštis" }),
+            escape_csv_field(&inv.issue_date),
+            escape_csv_field(&inv.service_date),
+            escape_csv_field(&inv.due_date),
+            format_cents_for_csv(inv.subtotal_cents),
+            format_cents_for_csv(inv.tax_cents),
+            format_cents_for_csv(inv.total_cents),
+            format_cents_for_csv(inv.paid_cents),
+            escape_csv_field(&inv.payment_status),
+            escape_csv_field(inv.notes.as_deref().unwrap_or(""))
+        );
+        out.push_str(&row);
+    }
+
+    out
+}
+
+pub fn export_clients_to_csv(clients: &[Client]) -> String {
+    let mut out = String::new();
+    out.push('\u{FEFF}');
+    out.push_str("Pavadinimas / Vardas;Tipas;Kodas;PVM Kodas;Adresas;El. paštas;Telefonas;Archyvuotas;Pastabos\n");
+
+    for c in clients {
+        let row = format!(
+            "{};{};{};{};{};{};{};{};{}\n",
+            escape_csv_field(&c.name),
+            escape_csv_field(if c.client_type == "company" { "Juridinis" } else { "Fizinis" }),
+            escape_csv_field(c.code.as_deref().unwrap_or("")),
+            escape_csv_field(c.vat_code.as_deref().unwrap_or("")),
+            escape_csv_field(&c.address),
+            escape_csv_field(c.email.as_deref().unwrap_or("")),
+            escape_csv_field(c.phone.as_deref().unwrap_or("")),
+            if c.is_archived { "Taip" } else { "Ne" },
+            escape_csv_field(c.notes.as_deref().unwrap_or(""))
+        );
+        out.push_str(&row);
+    }
+
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_escape_csv_field() {
+        assert_eq!(escape_csv_field("Paprastas"), "Paprastas");
+        assert_eq!(escape_csv_field("Su;kabliataškiu"), "\"Su;kabliataškiu\"");
+        assert_eq!(escape_csv_field("Su \"kabučių\""), "\"Su \"\"kabučių\"\"\"");
+    }
+
+    #[test]
+    fn test_format_cents_for_csv() {
+        assert_eq!(format_cents_for_csv(10050), "100,50");
+        assert_eq!(format_cents_for_csv(0), "0,00");
+        assert_eq!(format_cents_for_csv(-420), "-4,20");
+    }
+}

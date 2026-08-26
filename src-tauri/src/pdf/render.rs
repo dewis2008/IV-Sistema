@@ -183,6 +183,32 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     words_p.push(StyledString::new(words, Style::new().italic().with_font_size(9)));
     doc.push(words_p);
 
+    // Teisinės nuorodos / PVM pagrindas iš tax_snapshot_json
+    let mut legal_refs: Vec<String> = Vec::new();
+    if let Some(ref tax_json) = detail.invoice.tax_snapshot_json {
+        if let Ok(tax_profiles) = serde_json::from_str::<Vec<crate::domain::contracts::TaxProfile>>(tax_json) {
+            let used_profile_ids: std::collections::HashSet<_> = detail.items.iter().filter_map(|it| it.tax_profile_id.as_ref()).collect();
+            let used_rates: std::collections::HashSet<_> = detail.items.iter().map(|it| it.tax_rate_basis_points).collect();
+            for tp in &tax_profiles {
+                if used_profile_ids.contains(&tp.id) || used_rates.contains(&tp.rate_basis_points) {
+                    if let Some(ref lr) = tp.legal_reference {
+                        let trimmed = lr.trim();
+                        if !trimmed.is_empty() && !legal_refs.contains(&trimmed.to_string()) {
+                            legal_refs.push(trimmed.to_string());
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !legal_refs.is_empty() {
+        doc.push(Break::new(0.3));
+        let mut lr_p = Paragraph::default();
+        lr_p.push(StyledString::new("PVM taikymo pagrindas / Teisinė nuoroda: ", Style::new().bold().with_font_size(8)));
+        lr_p.push(StyledString::new(legal_refs.join("; "), Style::new().italic().with_font_size(8)));
+        doc.push(lr_p);
+    }
+
     if let Some(ref notes) = detail.invoice.notes {
         if !notes.trim().is_empty() {
             doc.push(Break::new(0.3));

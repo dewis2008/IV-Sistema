@@ -52,27 +52,38 @@ pub fn issue_invoice_cmd(
     let detail = issue_invoice(&mut conn, &req.invoice_id, &req.series_id)?;
 
     // Sugeneruojame PDF ir išsaugome
-    if let Ok((pdf_bytes, sha256_hex)) = crate::pdf::render::render_invoice_pdf(&detail) {
-        let pdf_filename = format!("{}.pdf", detail.invoice.id);
-        let pdf_path = state.pdf_dir.join(&pdf_filename);
-        if let Some(p) = pdf_path.parent() {
-            let _ = std::fs::create_dir_all(p);
-        }
-        let _ = std::fs::write(&pdf_path, &pdf_bytes);
+    match crate::pdf::render::render_invoice_pdf(&detail) {
+        Ok((pdf_bytes, sha256_hex)) => {
+            let pdf_filename = format!("{}.pdf", detail.invoice.id);
+            let pdf_path = state.pdf_dir.join(&pdf_filename);
+            if let Some(p) = pdf_path.parent() {
+                if let Err(e) = std::fs::create_dir_all(p) {
+                    eprintln!("[IV Sistema] Įspėjimas: Nepavyko sukurti PDF katalogo: {:?}", e);
+                }
+            }
+            if let Err(e) = std::fs::write(&pdf_path, &pdf_bytes) {
+                eprintln!("[IV Sistema] Įspėjimas: Nepavyko įrašyti PDF failo {}: {:?}", pdf_filename, e);
+            }
 
-        let doc_id = uuid::Uuid::new_v4().to_string();
-        let _ = conn.execute(
-            "INSERT OR REPLACE INTO generated_documents (id, invoice_id, file_path, canonical_hash, pdf_sha256, generator_version)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            rusqlite::params![
-                doc_id,
-                detail.invoice.id,
-                pdf_filename,
-                detail.invoice.canonical_hash.as_deref().unwrap_or(""),
-                sha256_hex,
-                crate::domain::invoice::GENERATOR_VERSION
-            ],
-        );
+            let doc_id = uuid::Uuid::new_v4().to_string();
+            if let Err(e) = conn.execute(
+                "INSERT OR REPLACE INTO generated_documents (id, invoice_id, file_path, canonical_hash, pdf_sha256, generator_version)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                rusqlite::params![
+                    doc_id,
+                    detail.invoice.id,
+                    pdf_filename,
+                    detail.invoice.canonical_hash.as_deref().unwrap_or(""),
+                    sha256_hex,
+                    crate::domain::invoice::GENERATOR_VERSION
+                ],
+            ) {
+                eprintln!("[IV Sistema] Įspėjimas: Nepavyko išsaugoti generated_documents įrašo: {:?}", e);
+            }
+        }
+        Err(e) => {
+            eprintln!("[IV Sistema] Įspėjimas: Nepavyko sugeneruoti PDF po sąskaitos išrašymo: {:?}", e);
+        }
     }
 
     Ok(detail)
@@ -87,27 +98,38 @@ pub fn create_credit_note_cmd(
     let detail = create_credit_note(&mut conn, &req)?;
 
     // Sugeneruojame PDF ir išsaugome
-    if let Ok((pdf_bytes, sha256_hex)) = crate::pdf::render::render_invoice_pdf(&detail) {
-        let pdf_filename = format!("{}.pdf", detail.invoice.id);
-        let pdf_path = state.pdf_dir.join(&pdf_filename);
-        if let Some(p) = pdf_path.parent() {
-            let _ = std::fs::create_dir_all(p);
-        }
-        let _ = std::fs::write(&pdf_path, &pdf_bytes);
+    match crate::pdf::render::render_invoice_pdf(&detail) {
+        Ok((pdf_bytes, sha256_hex)) => {
+            let pdf_filename = format!("{}.pdf", detail.invoice.id);
+            let pdf_path = state.pdf_dir.join(&pdf_filename);
+            if let Some(p) = pdf_path.parent() {
+                if let Err(e) = std::fs::create_dir_all(p) {
+                    eprintln!("[IV Sistema] Įspėjimas: Nepavyko sukurti PDF katalogo: {:?}", e);
+                }
+            }
+            if let Err(e) = std::fs::write(&pdf_path, &pdf_bytes) {
+                eprintln!("[IV Sistema] Įspėjimas: Nepavyko įrašyti PDF failo {}: {:?}", pdf_filename, e);
+            }
 
-        let doc_id = uuid::Uuid::new_v4().to_string();
-        let _ = conn.execute(
-            "INSERT OR REPLACE INTO generated_documents (id, invoice_id, file_path, canonical_hash, pdf_sha256, generator_version)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            rusqlite::params![
-                doc_id,
-                detail.invoice.id,
-                pdf_filename,
-                detail.invoice.canonical_hash.as_deref().unwrap_or(""),
-                sha256_hex,
-                crate::domain::invoice::GENERATOR_VERSION
-            ],
-        );
+            let doc_id = uuid::Uuid::new_v4().to_string();
+            if let Err(e) = conn.execute(
+                "INSERT OR REPLACE INTO generated_documents (id, invoice_id, file_path, canonical_hash, pdf_sha256, generator_version)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                rusqlite::params![
+                    doc_id,
+                    detail.invoice.id,
+                    pdf_filename,
+                    detail.invoice.canonical_hash.as_deref().unwrap_or(""),
+                    sha256_hex,
+                    crate::domain::invoice::GENERATOR_VERSION
+                ],
+            ) {
+                eprintln!("[IV Sistema] Įspėjimas: Nepavyko išsaugoti generated_documents įrašo: {:?}", e);
+            }
+        }
+        Err(e) => {
+            eprintln!("[IV Sistema] Įspėjimas: Nepavyko sugeneruoti PDF po kreditinės sąskaitos išrašymo: {:?}", e);
+        }
     }
 
     Ok(detail)

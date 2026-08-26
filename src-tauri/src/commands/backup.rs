@@ -23,13 +23,15 @@ pub fn restore_backup_cmd(
     backup_file_path: String,
     password: String,
 ) -> Result<RestoreResult, AppError> {
-    let conn = state.conn.lock().unwrap();
+    let mut conn = state.conn.lock().unwrap();
     let backup_path = PathBuf::from(&backup_file_path);
-    restore_backup(
+    let (res, new_conn) = restore_backup(
         &conn,
         &state.db_path,
         &state.pdf_dir,
         &backup_path,
         &password,
-    )
+    )?;
+    *conn = new_conn;
+    Ok(res)
 }

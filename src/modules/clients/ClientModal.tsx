@@ -6,7 +6,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { Client } from '@/bindings/api';
 import { saveClient } from '@/lib/ipc';
 import { useToast } from '@/components/ui/toast';
-import { validateVatCodeLt } from '@/lib/validation';
 
 interface ClientModalProps {
   isOpen: boolean;
@@ -22,7 +21,6 @@ export function ClientModal({ isOpen, client, onClose, onSaved }: ClientModalPro
   const [clientType, setClientType] = useState<'individual' | 'company'>('company');
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [vatCode, setVatCode] = useState('');
   const [address, setAddress] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -33,7 +31,6 @@ export function ClientModal({ isOpen, client, onClose, onSaved }: ClientModalPro
       setClientType(client.clientType);
       setName(client.name);
       setCode(client.code || '');
-      setVatCode(client.vatCode || '');
       setAddress(client.address);
       setEmail(client.email || '');
       setPhone(client.phone || '');
@@ -42,7 +39,6 @@ export function ClientModal({ isOpen, client, onClose, onSaved }: ClientModalPro
       setClientType('company');
       setName('');
       setCode('');
-      setVatCode('');
       setAddress('');
       setEmail('');
       setPhone('');
@@ -62,14 +58,6 @@ export function ClientModal({ isOpen, client, onClose, onSaved }: ClientModalPro
       return;
     }
 
-    if (vatCode.trim()) {
-      const vatCheck = validateVatCodeLt(vatCode);
-      if (!vatCheck.isValid) {
-        toast.error('Klaida', vatCheck.message || 'Neteisingas PVM kodo formatas');
-        return;
-      }
-    }
-
     try {
       setIsSaving(true);
       await saveClient({
@@ -77,7 +65,6 @@ export function ClientModal({ isOpen, client, onClose, onSaved }: ClientModalPro
         clientType,
         name: name.trim(),
         code: code.trim() ? code.trim() : null,
-        vatCode: vatCode.trim() ? vatCode.trim() : null,
         address: address.trim(),
         email: email.trim() ? email.trim() : null,
         phone: phone.trim() ? phone.trim() : null,
@@ -139,26 +126,15 @@ export function ClientModal({ isOpen, client, onClose, onSaved }: ClientModalPro
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div className="space-y-1">
-            <label className="text-xs font-semibold">
-              {clientType === 'company' ? 'Įmonės kodas' : 'Asmens / IV kodas'}
-            </label>
-            <Input
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder={clientType === 'company' ? '300123456' : '38501010000'}
-            />
-          </div>
-
-          <div className="space-y-1">
-            <label className="text-xs font-semibold">PVM mokėtojo kodas</label>
-            <Input
-              value={vatCode}
-              onChange={(e) => setVatCode(e.target.value)}
-              placeholder="LT100001234512"
-            />
-          </div>
+        <div className="space-y-1">
+          <label className="text-xs font-semibold">
+            {clientType === 'company' ? 'Įmonės kodas' : 'Asmens / IV kodas'}
+          </label>
+          <Input
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            placeholder={clientType === 'company' ? '300123456' : '38501010000'}
+          />
         </div>
 
         <div className="space-y-1">

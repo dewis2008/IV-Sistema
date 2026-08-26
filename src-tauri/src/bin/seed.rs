@@ -16,7 +16,6 @@ use std::path::PathBuf;
 
 const SELLER_ID: &str = "seed-seller";
 const SERIES_ID: &str = "seed-invoice-series";
-const TAX_ID: &str = "seed-tax-21";
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let db_path = std::env::args_os()
@@ -120,13 +119,11 @@ fn seed_profiles(conn: &mut Connection) -> Result<(), AppError> {
             id: Some(SELLER_ID.into()),
             name: "MB Testinė studija".into(),
             code: "TEST-306000001".into(),
-            vat_code: Some("LT100099999999".into()),
             address: "Gedimino pr. 1, Vilnius".into(),
             email: "test@ivsistema.local".into(),
             phone: "+37060000000".into(),
             iban: "LT121000011101001000".into(),
             bank_name: "Testinis bankas".into(),
-            is_vat_payer: true,
             logo_data_url: None,
             is_active: true,
         },
@@ -138,12 +135,6 @@ fn seed_profiles(conn: &mut Connection) -> Result<(), AppError> {
          VALUES (?1, ?2, 'invoice', 'TEST', 1, 4, 1)",
         params![SERIES_ID, SELLER_ID],
     )?;
-    conn.execute(
-        "INSERT OR IGNORE INTO tax_profiles
-         (id, seller_profile_id, name, rate_basis_points, scheme_code, is_default, is_active)
-         VALUES (?1, ?2, 'Standartinis PVM 21%', 2100, 'STANDARD_21', 1, 1)",
-        params![TAX_ID, SELLER_ID],
-    )?;
     set_setting(conn, "active_seller_id", SELLER_ID)?;
 
     for client in [
@@ -152,7 +143,6 @@ fn seed_profiles(conn: &mut Connection) -> Result<(), AppError> {
             client_type: "company".into(),
             name: "UAB Baltic Solutions".into(),
             code: Some("TEST-305000001".into()),
-            vat_code: Some("LT100088888888".into()),
             address: "Konstitucijos pr. 12, Vilnius".into(),
             email: Some("apskaita@baltic.test".into()),
             phone: Some("+37061111111".into()),
@@ -164,7 +154,6 @@ fn seed_profiles(conn: &mut Connection) -> Result<(), AppError> {
             client_type: "company".into(),
             name: "UAB Nemuno prekyba".into(),
             code: Some("TEST-305000002".into()),
-            vat_code: None,
             address: "Laisvės al. 25, Kaunas".into(),
             email: Some("info@nemunas.test".into()),
             phone: Some("+37062222222".into()),
@@ -176,7 +165,6 @@ fn seed_profiles(conn: &mut Connection) -> Result<(), AppError> {
             client_type: "individual".into(),
             name: "Austėja Testaitė".into(),
             code: None,
-            vat_code: None,
             address: "Taikos pr. 8, Klaipėda".into(),
             email: Some("austeja@example.test".into()),
             phone: None,
@@ -188,7 +176,6 @@ fn seed_profiles(conn: &mut Connection) -> Result<(), AppError> {
             client_type: "company".into(),
             name: "UAB Senas testas".into(),
             code: Some("TEST-305000003".into()),
-            vat_code: None,
             address: "Senoji g. 1, Šiauliai".into(),
             email: None,
             phone: None,
@@ -249,8 +236,6 @@ fn item(description: &str, quantity_micros: i64, unit_price_cents: i64) -> Invoi
         unit: "vnt.".into(),
         quantity_micros,
         unit_price_cents,
-        tax_rate_basis_points: 2100,
-        tax_profile_id: Some(TAX_ID.into()),
     }
 }
 

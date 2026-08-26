@@ -39,11 +39,11 @@ pub fn export_invoices_to_csv(invoices: &[Invoice]) -> String {
     out.push('\u{FEFF}');
 
     // Header
-    out.push_str("Tipas;Dokumento Nr.;Serija;Numeris;Būsena;Išrašymo data;Paslaugos data;Terminas;Suma be PVM (€);PVM suma (€);Bendra suma (€);Apmokėta (€);Apmokėjimo būsena;Pastabos\n");
+    out.push_str("Tipas;Dokumento Nr.;Serija;Numeris;Būsena;Išrašymo data;Paslaugos data;Terminas;Suma (€);Apmokėta (€);Apmokėjimo būsena;Pastabos\n");
 
     for inv in invoices {
         let row = format!(
-            "{};{};{};{};{};{};{};{};{};{};{};{};{};{}\n",
+            "{};{};{};{};{};{};{};{};{};{};{};{}\n",
             escape_csv_field(if inv.kind == "credit_note" { "Kreditinė" } else { "Sąskaita" }),
             escape_csv_field(inv.full_number.as_deref().unwrap_or("")),
             escape_csv_field(inv.series.as_deref().unwrap_or("")),
@@ -52,8 +52,6 @@ pub fn export_invoices_to_csv(invoices: &[Invoice]) -> String {
             escape_csv_field(&inv.issue_date),
             escape_csv_field(&inv.service_date),
             escape_csv_field(&inv.due_date),
-            format_cents_for_csv(inv.subtotal_cents),
-            format_cents_for_csv(inv.tax_cents),
             format_cents_for_csv(inv.total_cents),
             format_cents_for_csv(inv.paid_cents),
             escape_csv_field(&inv.payment_status),
@@ -68,15 +66,14 @@ pub fn export_invoices_to_csv(invoices: &[Invoice]) -> String {
 pub fn export_clients_to_csv(clients: &[Client]) -> String {
     let mut out = String::new();
     out.push('\u{FEFF}');
-    out.push_str("Pavadinimas / Vardas;Tipas;Kodas;PVM Kodas;Adresas;El. paštas;Telefonas;Archyvuotas;Pastabos\n");
+    out.push_str("Pavadinimas / Vardas;Tipas;Kodas;Adresas;El. paštas;Telefonas;Archyvuotas;Pastabos\n");
 
     for c in clients {
         let row = format!(
-            "{};{};{};{};{};{};{};{};{}\n",
+            "{};{};{};{};{};{};{};{}\n",
             escape_csv_field(&c.name),
             escape_csv_field(if c.client_type == "company" { "Juridinis" } else { "Fizinis" }),
             escape_csv_field(c.code.as_deref().unwrap_or("")),
-            escape_csv_field(c.vat_code.as_deref().unwrap_or("")),
             escape_csv_field(&c.address),
             escape_csv_field(c.email.as_deref().unwrap_or("")),
             escape_csv_field(c.phone.as_deref().unwrap_or("")),

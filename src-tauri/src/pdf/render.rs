@@ -28,12 +28,6 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     // Titulinis tekstas
     let doc_title = if detail.invoice.kind == "credit_note" {
         "KREDITINĖ SĄSKAITA FAKTŪRA"
-    } else if let Some(ref s) = detail.seller {
-        if s.is_vat_payer {
-            "PVM SĄSKAITA FAKTŪRA"
-        } else {
-            "SĄSKAITA FAKTŪRA"
-        }
     } else {
         "SĄSKAITA FAKTŪRA"
     };
@@ -92,14 +86,6 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
             format!("Kodas: {}", s.code),
             Style::new().with_font_size(9),
         )));
-        if let Some(ref vat) = s.vat_code {
-            if !vat.is_empty() {
-                seller_box.push(Paragraph::new(StyledString::new(
-                    format!("PVM kodas: {}", vat),
-                    Style::new().with_font_size(9),
-                )));
-            }
-        }
         seller_box.push(Paragraph::new(StyledString::new(
             format!("Adresas: {}", s.address),
             Style::new().with_font_size(9),
@@ -138,14 +124,6 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
                 )));
             }
         }
-        if let Some(ref vat) = c.vat_code {
-            if !vat.is_empty() {
-                client_box.push(Paragraph::new(StyledString::new(
-                    format!("PVM kodas: {}", vat),
-                    Style::new().with_font_size(9),
-                )));
-            }
-        }
         client_box.push(Paragraph::new(StyledString::new(
             format!("Adresas: {}", c.address),
             Style::new().with_font_size(9),
@@ -170,12 +148,13 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     doc.push(Break::new(1.0));
 
     // Eilučių lentelė
-    let mut items_table = TableLayout::new(vec![1, 6, 2, 2, 3, 2, 3, 3]);
+    let mut items_table = TableLayout::new(vec![1, 8, 2, 2, 3, 3]);
     items_table.set_cell_decorator(FrameCellDecorator::new(true, true, false));
+
+    let cell_padding = Margins::trbl(1.5, 1.5, 1.5, 1.5);
 
     // Header
     let mut header_row = items_table.row();
-    let cell_padding = Margins::trbl(1.5, 1.5, 1.5, 1.5);
     header_row.push_element(
         Paragraph::new(StyledString::new(
             "Nr.",
@@ -206,28 +185,14 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     );
     header_row.push_element(
         Paragraph::new(StyledString::new(
-            "Kaina be PVM",
+            "Kaina",
             Style::new().bold().with_font_size(8),
         ))
         .padded(cell_padding),
     );
     header_row.push_element(
         Paragraph::new(StyledString::new(
-            "PVM %",
-            Style::new().bold().with_font_size(8),
-        ))
-        .padded(cell_padding),
-    );
-    header_row.push_element(
-        Paragraph::new(StyledString::new(
-            "PVM suma",
-            Style::new().bold().with_font_size(8),
-        ))
-        .padded(cell_padding),
-    );
-    header_row.push_element(
-        Paragraph::new(StyledString::new(
-            "Bendra suma",
+            "Suma",
             Style::new().bold().with_font_size(8),
         ))
         .padded(cell_padding),
@@ -276,20 +241,6 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
         );
         item_row.push_element(
             Paragraph::new(StyledString::new(
-                format!("{}%", item.tax_rate_basis_points / 100),
-                Style::new().with_font_size(8),
-            ))
-            .padded(cell_padding),
-        );
-        item_row.push_element(
-            Paragraph::new(StyledString::new(
-                format_money_eur(item.tax_cents),
-                Style::new().with_font_size(8),
-            ))
-            .padded(cell_padding),
-        );
-        item_row.push_element(
-            Paragraph::new(StyledString::new(
                 format_money_eur(item.total_cents),
                 Style::new().bold().with_font_size(8),
             ))
@@ -306,28 +257,6 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     // Totals blokas dešinėje pusėje
     let mut totals_table = TableLayout::new(vec![5, 3]);
     totals_table.set_cell_decorator(FrameCellDecorator::new(false, false, false));
-
-    let mut row_sub = totals_table.row();
-    row_sub.push_element(Paragraph::new(StyledString::new(
-        "Suma be PVM:",
-        Style::new().bold().with_font_size(9),
-    )));
-    row_sub.push_element(Paragraph::new(StyledString::new(
-        format_money_eur(detail.invoice.subtotal_cents),
-        Style::new().with_font_size(9),
-    )));
-    row_sub.push().unwrap();
-
-    let mut row_tax = totals_table.row();
-    row_tax.push_element(Paragraph::new(StyledString::new(
-        "PVM suma:",
-        Style::new().bold().with_font_size(9),
-    )));
-    row_tax.push_element(Paragraph::new(StyledString::new(
-        format_money_eur(detail.invoice.tax_cents),
-        Style::new().with_font_size(9),
-    )));
-    row_tax.push().unwrap();
 
     let mut row_tot = totals_table.row();
     row_tot.push_element(Paragraph::new(StyledString::new(
@@ -355,48 +284,6 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
         Style::new().italic().with_font_size(9),
     ));
     doc.push(words_p);
-
-    // Teisinės nuorodos / PVM pagrindas iš tax_snapshot_json
-    let mut legal_refs: Vec<String> = Vec::new();
-    if let Some(ref tax_json) = detail.invoice.tax_snapshot_json {
-        if let Ok(tax_profiles) =
-            serde_json::from_str::<Vec<crate::domain::contracts::TaxProfile>>(tax_json)
-        {
-            let used_profile_ids: std::collections::HashSet<_> = detail
-                .items
-                .iter()
-                .filter_map(|it| it.tax_profile_id.as_ref())
-                .collect();
-            let used_rates: std::collections::HashSet<_> = detail
-                .items
-                .iter()
-                .map(|it| it.tax_rate_basis_points)
-                .collect();
-            for tp in &tax_profiles {
-                if used_profile_ids.contains(&tp.id) || used_rates.contains(&tp.rate_basis_points) {
-                    if let Some(ref lr) = tp.legal_reference {
-                        let trimmed = lr.trim();
-                        if !trimmed.is_empty() && !legal_refs.contains(&trimmed.to_string()) {
-                            legal_refs.push(trimmed.to_string());
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if !legal_refs.is_empty() {
-        doc.push(Break::new(0.3));
-        let mut lr_p = Paragraph::default();
-        lr_p.push(StyledString::new(
-            "PVM taikymo pagrindas / Teisinė nuoroda: ",
-            Style::new().bold().with_font_size(8),
-        ));
-        lr_p.push(StyledString::new(
-            legal_refs.join("; "),
-            Style::new().italic().with_font_size(8),
-        ));
-        doc.push(lr_p);
-    }
 
     if let Some(ref notes) = detail.invoice.notes {
         if !notes.trim().is_empty() {

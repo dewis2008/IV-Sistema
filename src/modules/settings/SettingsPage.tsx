@@ -8,7 +8,6 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { useToast } from '@/components/ui/toast';
 import {
-  saveTaxProfile,
   saveSeries,
   createBackup,
   restoreBackup,
@@ -17,7 +16,6 @@ import {
 import {
   Shield,
   FileText,
-  Percent,
   Database,
   Building,
   Lock,
@@ -31,7 +29,7 @@ import { SellerModal } from '@/modules/sellers/SellerModal';
 
 export function SettingsPage() {
   const toast = useToast();
-  const { activeSeller, taxProfiles, series, refreshTaxAndSeries, refreshSellers } = useSeller();
+  const { activeSeller, series, refreshSeries, refreshSellers } = useSeller();
 
   const [activeTab, setActiveTab] = useState('backup');
   const [isSellerModalOpen, setIsSellerModalOpen] = useState(false);
@@ -50,11 +48,6 @@ export function SettingsPage() {
   const [newSeriesType, setNewSeriesType] = useState<'invoice' | 'credit_note'>('invoice');
   const [newSeriesStartNum, setNewSeriesStartNum] = useState('1');
   const [newSeriesDigits, setNewSeriesDigits] = useState('4');
-
-  // Naujas mokesčių profilis
-  const [newTaxName, setNewTaxName] = useState('');
-  const [newTaxRatePercent, setNewTaxRatePercent] = useState('21');
-  const [newTaxLegalRef, setNewTaxLegalRef] = useState('');
 
   useEffect(() => {
     getAppStorageInfo().then(setStorageInfo).catch(console.error);
@@ -121,7 +114,7 @@ export function SettingsPage() {
         );
         setRestorePassword('');
         await refreshSellers();
-        await refreshTaxAndSeries();
+        await refreshSeries();
       }
     } catch (err: any) {
       toast.error('Atstatymo klaida', err?.message || 'Nepavyko atkurti duomenų iš archyvo');
@@ -151,40 +144,9 @@ export function SettingsPage() {
 
       toast.success('Išsaugota', `Serija ${newSeriesCode.toUpperCase()} sėkmingai sukurta`);
       setNewSeriesCode('');
-      refreshTaxAndSeries();
+      refreshSeries();
     } catch (err: any) {
       toast.error('Klaida', err?.message || 'Nepavyko sukurti serijos');
-    }
-  };
-
-  const handleAddTaxProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!activeSeller) return;
-    if (!newTaxName.trim()) {
-      toast.error('Klaida', 'Nurodykite mokesčio pavadinimą');
-      return;
-    }
-
-    const rateBp = Math.round(parseFloat(newTaxRatePercent) * 100);
-
-    try {
-      await saveTaxProfile({
-        id: null,
-        sellerProfileId: activeSeller.id,
-        name: newTaxName.trim(),
-        rateBasisPoints: rateBp,
-        schemeCode: rateBp === 2100 ? 'STANDARD_21' : rateBp === 0 ? 'ZERO_0' : `CUSTOM_${rateBp}`,
-        legalReference: newTaxLegalRef.trim() || null,
-        isDefault: false,
-        isActive: true,
-      });
-
-      toast.success('Išsaugota', 'Mokesčių profilis sėkmingai sukurtas');
-      setNewTaxName('');
-      setNewTaxLegalRef('');
-      refreshTaxAndSeries();
-    } catch (err: any) {
-      toast.error('Klaida', err?.message || 'Nepavyko sukurti mokesčių profilio');
     }
   };
 
@@ -193,7 +155,7 @@ export function SettingsPage() {
       <div>
         <h1 className="text-lg font-bold tracking-tight">Programos Nustatymai</h1>
         <p className="text-xs text-muted-foreground">
-          Pardavėjo rekvizitai, serijos, mokesčių tarifai ir šifruotos atsarginės kopijos
+          Pardavėjo rekvizitai, serijos ir šifruotos atsarginės kopijos
         </p>
       </div>
 
@@ -206,10 +168,6 @@ export function SettingsPage() {
           <TabsTrigger value="series" className="gap-1.5">
             <FileText className="h-3.5 w-3.5" />
             Dokumentų serijos
-          </TabsTrigger>
-          <TabsTrigger value="taxes" className="gap-1.5">
-            <Percent className="h-3.5 w-3.5" />
-            Mokesčių profiliai (PVM)
           </TabsTrigger>
           <TabsTrigger value="seller" className="gap-1.5">
             <Building className="h-3.5 w-3.5" />
@@ -427,90 +385,7 @@ export function SettingsPage() {
           </Card>
         </TabsContent>
 
-        {/* 3. Mokesčių profiliai */}
-        <TabsContent value="taxes" className="space-y-4 pt-2">
-          <Card>
-            <CardHeader className="p-4 pb-2 border-b">
-              <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Mokesčių profiliai (PVM tarifai)
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Versijuojami mokesčių tarifai ir teisinės pastabos PDF dokumentams
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="p-4 space-y-4">
-              <div className="border rounded-md overflow-hidden bg-card">
-                <table className="w-full text-xs">
-                  <thead className="bg-muted/40 border-b">
-                    <tr>
-                      <th className="p-2.5 text-left">Pavadinimas</th>
-                      <th className="p-2.5 text-center">Tarifas</th>
-                      <th className="p-2.5 text-left">Teisinė nuoroda / Pastaba</th>
-                      <th className="p-2.5 text-center">Versija</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y">
-                    {taxProfiles.map((tp) => (
-                      <tr key={tp.id} className="hover:bg-muted/20">
-                        <td className="p-2.5 font-semibold text-foreground">{tp.name}</td>
-                        <td className="p-2.5 text-center font-mono">
-                          <Badge variant="outline">{tp.rateBasisPoints / 100}%</Badge>
-                        </td>
-                        <td className="p-2.5 text-muted-foreground">{tp.legalReference || '-'}</td>
-                        <td className="p-2.5 text-center font-mono text-[11px]">v{tp.version}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Naujo mokesčio profilio pridėjimas */}
-              <form onSubmit={handleAddTaxProfile} className="p-3 rounded-lg border bg-muted/20 space-y-3">
-                <div className="font-bold text-xs">Pridėti naują PVM tarifą</div>
-                <div className="grid grid-cols-3 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold">Mokesčio pavadinimas *</label>
-                    <Input
-                      value={newTaxName}
-                      onChange={(e) => setNewTaxName(e.target.value)}
-                      placeholder="Pvz.: Lengvatinis PVM 9%"
-                      className="h-8"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold">Tarifas procentais (%) *</label>
-                    <Input
-                      type="number"
-                      value={newTaxRatePercent}
-                      onChange={(e) => setNewTaxRatePercent(e.target.value)}
-                      placeholder="21"
-                      className="h-8 font-mono"
-                      step="0.1"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-semibold">Teisinė pastaba (neprivaloma)</label>
-                    <Input
-                      value={newTaxLegalRef}
-                      onChange={(e) => setNewTaxLegalRef(e.target.value)}
-                      placeholder="Pagal PVMĮ 19 str..."
-                      className="h-8"
-                    />
-                  </div>
-                </div>
-
-                <Button type="submit" size="sm">
-                  <Plus className="h-3.5 w-3.5 mr-1" />
-                  Pridėti mokesčio profilį
-                </Button>
-              </form>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* 4. Pardavėjo profilis */}
+        {/* 3. Pardavėjo profilis */}
         <TabsContent value="seller" className="space-y-4 pt-2">
           {activeSeller ? (
             <Card>
@@ -520,7 +395,7 @@ export function SettingsPage() {
                     Aktyvus pardavėjas: {activeSeller.name}
                   </CardTitle>
                   <CardDescription className="text-xs">
-                    Kodas: {activeSeller.code} | {activeSeller.isVatPayer ? `PVM: ${activeSeller.vatCode}` : 'Ne PVM mokėtojas'}
+                    Kodas / IV pažyma: {activeSeller.code}
                   </CardDescription>
                 </div>
                 <Button size="sm" onClick={() => setIsSellerModalOpen(true)}>

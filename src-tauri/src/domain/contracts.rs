@@ -6,13 +6,11 @@ pub struct SellerProfile {
     pub id: String,
     pub name: String,
     pub code: String, // Asmens kodas arba įmonės kodas / IV pažymos nr.
-    pub vat_code: Option<String>,
     pub address: String,
     pub email: String,
     pub phone: String,
     pub iban: String,
     pub bank_name: String,
-    pub is_vat_payer: bool,
     pub logo_data_url: Option<String>,
     pub is_active: bool,
     pub created_at: String,
@@ -25,13 +23,11 @@ pub struct SaveSellerProfileRequest {
     pub id: Option<String>,
     pub name: String,
     pub code: String,
-    pub vat_code: Option<String>,
     pub address: String,
     pub email: String,
     pub phone: String,
     pub iban: String,
     pub bank_name: String,
-    pub is_vat_payer: bool,
     pub logo_data_url: Option<String>,
     pub is_active: bool,
 }
@@ -43,7 +39,6 @@ pub struct Client {
     pub client_type: String, // "individual" | "company"
     pub name: String,
     pub code: Option<String>,
-    pub vat_code: Option<String>,
     pub address: String,
     pub email: Option<String>,
     pub phone: Option<String>,
@@ -60,40 +55,11 @@ pub struct SaveClientRequest {
     pub client_type: String,
     pub name: String,
     pub code: Option<String>,
-    pub vat_code: Option<String>,
     pub address: String,
     pub email: Option<String>,
     pub phone: Option<String>,
     pub notes: Option<String>,
     pub is_archived: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TaxProfile {
-    pub id: String,
-    pub seller_profile_id: String,
-    pub name: String,
-    pub rate_basis_points: i64,
-    pub scheme_code: String, // "STANDARD_21", "REDUCED_9", "REDUCED_5", "ZERO_0", "EXEMPT", "REVERSE_CHARGE"
-    pub legal_reference: Option<String>,
-    pub is_default: bool,
-    pub is_active: bool,
-    pub version: i64,
-    pub created_at: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SaveTaxProfileRequest {
-    pub id: Option<String>,
-    pub seller_profile_id: String,
-    pub name: String,
-    pub rate_basis_points: i64,
-    pub scheme_code: String,
-    pub legal_reference: Option<String>,
-    pub is_default: bool,
-    pub is_active: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -131,11 +97,8 @@ pub struct InvoiceItem {
     pub unit: String,
     pub quantity_micros: i64,
     pub unit_price_cents: i64,
-    pub tax_rate_basis_points: i64,
     pub subtotal_cents: i64,
-    pub tax_cents: i64,
     pub total_cents: i64,
-    pub tax_profile_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -146,8 +109,6 @@ pub struct InvoiceItemInput {
     pub unit: String,
     pub quantity_micros: i64,
     pub unit_price_cents: i64,
-    pub tax_rate_basis_points: i64,
-    pub tax_profile_id: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,7 +127,6 @@ pub struct Invoice {
     pub service_date: String, // YYYY-MM-DD
     pub due_date: String,     // YYYY-MM-DD
     pub subtotal_cents: i64,
-    pub tax_cents: i64,
     pub total_cents: i64,
     pub paid_cents: i64,
     pub payment_status: String, // "unpaid" | "partial" | "paid" | "overdue" | "credited"
@@ -176,7 +136,6 @@ pub struct Invoice {
     pub original_invoice_id: Option<String>,
     pub seller_snapshot_json: Option<String>,
     pub client_snapshot_json: Option<String>,
-    pub tax_snapshot_json: Option<String>,
     pub canonical_hash: Option<String>,
     pub generator_version: Option<String>,
     pub created_at: String,
@@ -304,20 +263,9 @@ pub struct DashboardSummary {
 pub struct MonthlyRevenuePoint {
     pub month: String, // "YYYY-MM"
     pub subtotal_cents: i64,
-    pub tax_cents: i64,
     pub total_cents: i64,
     pub collected_cents: i64,
     pub count: i64,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct VatReportEntry {
-    pub rate_basis_points: i64,
-    pub scheme_code: String,
-    pub net_amount_cents: i64,
-    pub tax_amount_cents: i64,
-    pub gross_amount_cents: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -346,7 +294,6 @@ pub struct ReportSummary {
     pub date_from: String,
     pub date_to: String,
     pub monthly_breakdown: Vec<MonthlyRevenuePoint>,
-    pub vat_breakdown: Vec<VatReportEntry>,
     pub top_clients: Vec<TopClientReportEntry>,
     pub aging: AgingReportSummary,
 }

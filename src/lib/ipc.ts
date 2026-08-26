@@ -6,15 +6,14 @@ import type {
   InvoiceDetail,
   InvoiceFilterQuery,
   InvoiceListResponse,
+  InvoiceItemInput,
   Payment,
   ReportSummary,
   SaveClientRequest,
   SaveDraftRequest,
   SaveSellerProfileRequest,
   SaveSeriesRequest,
-  SaveTaxProfileRequest,
   SellerProfile,
-  TaxProfile,
   BackupResult,
   RestoreResult,
 } from '../bindings/api';
@@ -56,12 +55,6 @@ export const saveClient = (req: SaveClientRequest) =>
 export const archiveClient = (id: string, archived: boolean) =>
   safeInvoke<void>('archive_client_cmd', { id, archived });
 
-// ----------------- TAX PROFILES -----------------
-export const getTaxProfiles = (sellerId: string) =>
-  safeInvoke<TaxProfile[]>('get_tax_profiles_cmd', { sellerId });
-export const saveTaxProfile = (req: SaveTaxProfileRequest) =>
-  safeInvoke<TaxProfile>('save_tax_profile_cmd', { req });
-
 // ----------------- SERIES -----------------
 export const getSeries = (sellerId: string) =>
   safeInvoke<DocumentSeries[]>('get_series_cmd', { sellerId });
@@ -84,7 +77,7 @@ export const createCreditNote = (req: {
   seriesId: string;
   issueDate: string;
   reason: string;
-  items: unknown[];
+  items: InvoiceItemInput[];
 }) => safeInvoke<InvoiceDetail>('create_credit_note_cmd', { req });
 
 // ----------------- PAYMENTS -----------------

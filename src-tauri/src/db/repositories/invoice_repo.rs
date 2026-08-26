@@ -111,9 +111,9 @@ pub fn list_invoices(
         "WITH enriched_invoices AS (
             SELECT i.id, i.seller_profile_id, i.client_id, i.series_id, i.kind, i.status,
                    i.series, i.number, i.full_number, i.issue_date, i.service_date, i.due_date,
-                   i.subtotal_cents, i.tax_cents, i.total_cents, i.notes, i.payment_terms,
+                   i.subtotal_cents, i.total_cents, i.notes, i.payment_terms,
                    i.currency, i.original_invoice_id, i.seller_snapshot_json, i.client_snapshot_json,
-                   i.tax_snapshot_json, i.canonical_hash, i.generator_version, i.created_at,
+                   i.canonical_hash, i.generator_version, i.created_at,
                    i.updated_at, i.issued_at,
                    c.name AS client_name,
                    COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) AS paid_cents,
@@ -151,9 +151,9 @@ pub fn list_invoices(
         "{}
          SELECT id, seller_profile_id, client_id, series_id, kind, status,
                 series, number, full_number, issue_date, service_date, due_date,
-                subtotal_cents, tax_cents, total_cents, notes, payment_terms,
+                subtotal_cents, total_cents, notes, payment_terms,
                 currency, original_invoice_id, seller_snapshot_json, client_snapshot_json,
-                tax_snapshot_json, canonical_hash, generator_version, created_at,
+                canonical_hash, generator_version, created_at,
                 updated_at, issued_at, paid_cents, payment_status
          FROM enriched_invoices
          {}
@@ -179,22 +179,20 @@ pub fn list_invoices(
                 service_date: row.get(10)?,
                 due_date: row.get(11)?,
                 subtotal_cents: row.get(12)?,
-                tax_cents: row.get(13)?,
-                total_cents: row.get(14)?,
-                notes: row.get(15)?,
-                payment_terms: row.get(16)?,
-                currency: row.get(17)?,
-                original_invoice_id: row.get(18)?,
-                seller_snapshot_json: row.get(19)?,
-                client_snapshot_json: row.get(20)?,
-                tax_snapshot_json: row.get(21)?,
-                canonical_hash: row.get(22)?,
-                generator_version: row.get(23)?,
-                created_at: row.get(24)?,
-                updated_at: row.get(25)?,
-                issued_at: row.get(26)?,
-                paid_cents: row.get(27)?,
-                payment_status: row.get(28)?,
+                total_cents: row.get(13)?,
+                notes: row.get(14)?,
+                payment_terms: row.get(15)?,
+                currency: row.get(16)?,
+                original_invoice_id: row.get(17)?,
+                seller_snapshot_json: row.get(18)?,
+                client_snapshot_json: row.get(19)?,
+                canonical_hash: row.get(20)?,
+                generator_version: row.get(21)?,
+                created_at: row.get(22)?,
+                updated_at: row.get(23)?,
+                issued_at: row.get(24)?,
+                paid_cents: row.get(25)?,
+                payment_status: row.get(26)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -211,9 +209,9 @@ pub fn get_invoice_by_id(conn: &Connection, id: &str) -> Result<Invoice, AppErro
     let mut stmt = conn.prepare(
         "SELECT id, seller_profile_id, client_id, series_id, kind, status,
                 series, number, full_number, issue_date, service_date, due_date,
-                subtotal_cents, tax_cents, total_cents, notes, payment_terms,
+                subtotal_cents, total_cents, notes, payment_terms,
                 currency, original_invoice_id, seller_snapshot_json, client_snapshot_json,
-                tax_snapshot_json, canonical_hash, generator_version, created_at,
+                canonical_hash, generator_version, created_at,
                 updated_at, issued_at,
                 COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = invoices.id), 0) AS paid_cents
          FROM invoices
@@ -225,9 +223,9 @@ pub fn get_invoice_by_id(conn: &Connection, id: &str) -> Result<Invoice, AppErro
     let invoice = stmt
         .query_row(params![id], |row| {
             let kind: String = row.get(4)?;
-            let total_cents: i64 = row.get(14)?;
+            let total_cents: i64 = row.get(13)?;
             let due_date: String = row.get(11)?;
-            let paid_cents: i64 = row.get(27)?;
+            let paid_cents: i64 = row.get(25)?;
             let status: String = row.get(5)?;
 
             let payment_status = if status == "draft" {
@@ -250,22 +248,20 @@ pub fn get_invoice_by_id(conn: &Connection, id: &str) -> Result<Invoice, AppErro
                 service_date: row.get(10)?,
                 due_date,
                 subtotal_cents: row.get(12)?,
-                tax_cents: row.get(13)?,
                 total_cents,
                 paid_cents,
                 payment_status,
-                notes: row.get(15)?,
-                payment_terms: row.get(16)?,
-                currency: row.get(17)?,
-                original_invoice_id: row.get(18)?,
-                seller_snapshot_json: row.get(19)?,
-                client_snapshot_json: row.get(20)?,
-                tax_snapshot_json: row.get(21)?,
-                canonical_hash: row.get(22)?,
-                generator_version: row.get(23)?,
-                created_at: row.get(24)?,
-                updated_at: row.get(25)?,
-                issued_at: row.get(26)?,
+                notes: row.get(14)?,
+                payment_terms: row.get(15)?,
+                currency: row.get(16)?,
+                original_invoice_id: row.get(17)?,
+                seller_snapshot_json: row.get(18)?,
+                client_snapshot_json: row.get(19)?,
+                canonical_hash: row.get(20)?,
+                generator_version: row.get(21)?,
+                created_at: row.get(22)?,
+                updated_at: row.get(23)?,
+                issued_at: row.get(24)?,
             })
         })
         .map_err(|e| match e {
@@ -281,8 +277,7 @@ pub fn get_invoice_by_id(conn: &Connection, id: &str) -> Result<Invoice, AppErro
 pub fn get_invoice_items(conn: &Connection, invoice_id: &str) -> Result<Vec<InvoiceItem>, AppError> {
     let mut stmt = conn.prepare(
         "SELECT id, invoice_id, position, description, unit, quantity_micros,
-                unit_price_cents, tax_rate_basis_points, subtotal_cents, tax_cents,
-                total_cents, tax_profile_id
+                unit_price_cents, subtotal_cents, total_cents
          FROM invoice_items
          WHERE invoice_id = ?1
          ORDER BY position ASC",
@@ -298,11 +293,8 @@ pub fn get_invoice_items(conn: &Connection, invoice_id: &str) -> Result<Vec<Invo
                 unit: row.get(4)?,
                 quantity_micros: row.get(5)?,
                 unit_price_cents: row.get(6)?,
-                tax_rate_basis_points: row.get(7)?,
-                subtotal_cents: row.get(8)?,
-                tax_cents: row.get(9)?,
-                total_cents: row.get(10)?,
-                tax_profile_id: row.get(11)?,
+                subtotal_cents: row.get(7)?,
+                total_cents: row.get(8)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -403,7 +395,6 @@ pub fn save_draft(conn: &mut Connection, req: &SaveDraftRequest) -> Result<Invoi
         let calc = calculate_line(
             item.quantity_micros,
             item.unit_price_cents,
-            item.tax_rate_basis_points,
         );
         calculated_lines.push(calc);
     }
@@ -414,9 +405,9 @@ pub fn save_draft(conn: &mut Connection, req: &SaveDraftRequest) -> Result<Invoi
     tx.execute(
         "INSERT INTO invoices (
             id, seller_profile_id, client_id, series_id, kind, status,
-            issue_date, service_date, due_date, subtotal_cents, tax_cents, total_cents,
+            issue_date, service_date, due_date, subtotal_cents, total_cents,
             notes, payment_terms, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, 'invoice', 'draft', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+         ) VALUES (?1, ?2, ?3, ?4, 'invoice', 'draft', ?5, ?6, ?7, ?8, ?9, ?10, ?11, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          ON CONFLICT(id) DO UPDATE SET
             seller_profile_id = excluded.seller_profile_id,
             client_id = excluded.client_id,
@@ -425,7 +416,6 @@ pub fn save_draft(conn: &mut Connection, req: &SaveDraftRequest) -> Result<Invoi
             service_date = excluded.service_date,
             due_date = excluded.due_date,
             subtotal_cents = excluded.subtotal_cents,
-            tax_cents = excluded.tax_cents,
             total_cents = excluded.total_cents,
             notes = excluded.notes,
             payment_terms = excluded.payment_terms,
@@ -439,7 +429,6 @@ pub fn save_draft(conn: &mut Connection, req: &SaveDraftRequest) -> Result<Invoi
             req.service_date,
             req.due_date,
             totals.subtotal_cents,
-            totals.tax_cents,
             totals.total_cents,
             req.notes,
             req.payment_terms
@@ -453,8 +442,8 @@ pub fn save_draft(conn: &mut Connection, req: &SaveDraftRequest) -> Result<Invoi
         tx.execute(
             "INSERT INTO invoice_items (
                 id, invoice_id, position, description, unit, quantity_micros,
-                unit_price_cents, tax_rate_basis_points, subtotal_cents, tax_cents, total_cents, tax_profile_id
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                unit_price_cents, subtotal_cents, total_cents
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 item_id,
                 id,
@@ -463,11 +452,8 @@ pub fn save_draft(conn: &mut Connection, req: &SaveDraftRequest) -> Result<Invoi
                 item.unit,
                 calc.quantity_micros,
                 calc.unit_price_cents,
-                calc.tax_rate_basis_points,
                 calc.subtotal_cents,
-                calc.tax_cents,
-                calc.total_cents,
-                item.tax_profile_id
+                calc.total_cents
             ],
         )?;
     }
@@ -530,7 +516,7 @@ pub fn issue_invoice(
 
     let item_inputs: Vec<InvoiceItemInput> = {
         let mut items_stmt = tx.prepare(
-            "SELECT id, description, unit, quantity_micros, unit_price_cents, tax_rate_basis_points, tax_profile_id
+            "SELECT id, description, unit, quantity_micros, unit_price_cents
              FROM invoice_items WHERE invoice_id = ?1 ORDER BY position ASC",
         )?;
         let res = items_stmt
@@ -541,8 +527,6 @@ pub fn issue_invoice(
                     unit: row.get(2)?,
                     quantity_micros: row.get(3)?,
                     unit_price_cents: row.get(4)?,
-                    tax_rate_basis_points: row.get(5)?,
-                    tax_profile_id: row.get(6)?,
                 })
             })?
             .collect::<Result<Vec<_>, _>>()?;
@@ -585,7 +569,6 @@ pub fn issue_invoice(
         let calc = calculate_line(
             item.quantity_micros,
             item.unit_price_cents,
-            item.tax_rate_basis_points,
         );
         calculated_lines.push(calc);
         items_for_hash.push(InvoiceItem {
@@ -596,19 +579,14 @@ pub fn issue_invoice(
             unit: item.unit.clone(),
             quantity_micros: calc.quantity_micros,
             unit_price_cents: calc.unit_price_cents,
-            tax_rate_basis_points: calc.tax_rate_basis_points,
             subtotal_cents: calc.subtotal_cents,
-            tax_cents: calc.tax_cents,
             total_cents: calc.total_cents,
-            tax_profile_id: item.tax_profile_id.clone(),
         });
     }
     let totals = calculate_document_totals(&calculated_lines);
 
     let seller_snapshot_json = serde_json::to_string(&seller)?;
     let client_snapshot_json = serde_json::to_string(&client)?;
-    let tax_profiles = crate::db::repositories::tax_profile_repo::list_tax_profiles(&tx, &seller_id)?;
-    let tax_snapshot_json = serde_json::to_string(&tax_profiles)?;
 
     let canonical_hash = compute_canonical_hash(
         &full_number,
@@ -617,7 +595,6 @@ pub fn issue_invoice(
         &client_snapshot_json,
         &items_for_hash,
         totals.subtotal_cents,
-        totals.tax_cents,
         totals.total_cents,
     );
 
@@ -629,27 +606,23 @@ pub fn issue_invoice(
             full_number = ?4,
             status = 'issued',
             subtotal_cents = ?5,
-            tax_cents = ?6,
-            total_cents = ?7,
-            seller_snapshot_json = ?8,
-            client_snapshot_json = ?9,
-            tax_snapshot_json = ?10,
-            canonical_hash = ?11,
-            generator_version = ?12,
+            total_cents = ?6,
+            seller_snapshot_json = ?7,
+            client_snapshot_json = ?8,
+            canonical_hash = ?9,
+            generator_version = ?10,
             issued_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-         WHERE id = ?13",
+         WHERE id = ?11",
         params![
             series_id,
             series_code,
             next_number,
             full_number,
             totals.subtotal_cents,
-            totals.tax_cents,
             totals.total_cents,
             seller_snapshot_json,
             client_snapshot_json,
-            tax_snapshot_json,
             canonical_hash,
             GENERATOR_VERSION,
             invoice_id
@@ -691,14 +664,11 @@ pub fn create_credit_note(
         let calc = calculate_line(
             item.quantity_micros,
             item.unit_price_cents,
-            item.tax_rate_basis_points,
         );
         calculated_lines.push(crate::domain::money::LineCalculation {
             quantity_micros: calc.quantity_micros,
             unit_price_cents: calc.unit_price_cents,
-            tax_rate_basis_points: calc.tax_rate_basis_points,
             subtotal_cents: -calc.subtotal_cents.abs(),
-            tax_cents: -calc.tax_cents.abs(),
             total_cents: -calc.total_cents.abs(),
         });
     }
@@ -740,8 +710,6 @@ pub fn create_credit_note(
     let client = get_client_by_id(&tx, &original.client_id)?;
     let seller_json = serde_json::to_string(&seller)?;
     let client_json = serde_json::to_string(&client)?;
-    let tax_profiles = crate::db::repositories::tax_profile_repo::list_tax_profiles(&tx, &original.seller_profile_id)?;
-    let tax_json = serde_json::to_string(&tax_profiles)?;
 
     let mut items_for_hash = Vec::new();
     let mut prepared_items = Vec::new();
@@ -755,11 +723,8 @@ pub fn create_credit_note(
             unit: item.unit.clone(),
             quantity_micros: calc.quantity_micros,
             unit_price_cents: calc.unit_price_cents,
-            tax_rate_basis_points: calc.tax_rate_basis_points,
             subtotal_cents: calc.subtotal_cents,
-            tax_cents: calc.tax_cents,
             total_cents: calc.total_cents,
-            tax_profile_id: item.tax_profile_id.clone(),
         };
         items_for_hash.push(inv_item);
         prepared_items.push((item_id, item, calc, (idx + 1) as i64));
@@ -772,7 +737,6 @@ pub fn create_credit_note(
         &client_json,
         &items_for_hash,
         totals.subtotal_cents,
-        totals.tax_cents,
         totals.total_cents,
     );
 
@@ -780,15 +744,15 @@ pub fn create_credit_note(
         "INSERT INTO invoices (
             id, seller_profile_id, client_id, series_id, kind, status,
             series, number, full_number, issue_date, service_date, due_date,
-            subtotal_cents, tax_cents, total_cents, notes, original_invoice_id,
-            seller_snapshot_json, client_snapshot_json, tax_snapshot_json,
+            subtotal_cents, total_cents, notes, original_invoice_id,
+            seller_snapshot_json, client_snapshot_json,
             canonical_hash, generator_version, issued_at
          ) VALUES (
             ?1, ?2, ?3, ?4, 'credit_note', 'issued',
             ?5, ?6, ?7, ?8, ?8, ?8,
-            ?9, ?10, ?11, ?12, ?13,
-            ?14, ?15, ?16,
-            ?17, ?18, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+            ?9, ?10, ?11, ?12,
+            ?13, ?14,
+            ?15, ?16, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
          )",
         params![
             credit_id,
@@ -800,13 +764,11 @@ pub fn create_credit_note(
             full_number,
             req.issue_date,
             totals.subtotal_cents,
-            totals.tax_cents,
             totals.total_cents,
             notes,
             original.id,
             seller_json,
             client_json,
-            tax_json,
             canonical_hash,
             GENERATOR_VERSION
         ],
@@ -816,8 +778,8 @@ pub fn create_credit_note(
         tx.execute(
             "INSERT INTO invoice_items (
                 id, invoice_id, position, description, unit, quantity_micros,
-                unit_price_cents, tax_rate_basis_points, subtotal_cents, tax_cents, total_cents, tax_profile_id
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                unit_price_cents, subtotal_cents, total_cents
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             params![
                 item_id,
                 credit_id,
@@ -826,11 +788,8 @@ pub fn create_credit_note(
                 item.unit,
                 calc.quantity_micros,
                 calc.unit_price_cents,
-                calc.tax_rate_basis_points,
                 calc.subtotal_cents,
-                calc.tax_cents,
-                calc.total_cents,
-                item.tax_profile_id
+                calc.total_cents
             ],
         )?;
     }

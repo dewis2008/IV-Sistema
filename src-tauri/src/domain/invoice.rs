@@ -63,12 +63,6 @@ pub fn validate_for_issue(
                 idx + 1
             )));
         }
-        if item.tax_rate_basis_points < 0 {
-            return Err(AppError::Validation(format!(
-                "Eilutės #{} PVM tarifas negali būti neigiamas",
-                idx + 1
-            )));
-        }
     }
 
     if issue_date.trim().is_empty() {
@@ -93,7 +87,6 @@ pub fn validate_for_issue(
 }
 
 /// Apskaičiuoja kanoninį SHA-256 maišos kodą išrašytos sąskaitos nekintamumui fiksuoti
-#[allow(clippy::too_many_arguments)]
 pub fn compute_canonical_hash(
     full_number: &str,
     issue_date: &str,
@@ -101,7 +94,6 @@ pub fn compute_canonical_hash(
     client_json: &str,
     items: &[InvoiceItem],
     subtotal_cents: i64,
-    tax_cents: i64,
     total_cents: i64,
 ) -> String {
     let mut hasher = Sha256::new();
@@ -115,16 +107,15 @@ pub fn compute_canonical_hash(
     hasher.update(b"|");
     for item in items {
         hasher.update(format!(
-            "{}:{}:{}:{}:{}:{}|",
+            "{}:{}:{}:{}:{}|",
             item.position,
             item.description,
             item.quantity_micros,
             item.unit_price_cents,
-            item.tax_rate_basis_points,
             item.total_cents
         ).as_bytes());
     }
-    hasher.update(format!("{}:{}:{}", subtotal_cents, tax_cents, total_cents).as_bytes());
+    hasher.update(format!("{}:{}", subtotal_cents, total_cents).as_bytes());
 
     hex::encode(hasher.finalize())
 }
@@ -138,8 +129,6 @@ mod tests {
             id: "seller-1".into(),
             name: "Vardenis Pavardenis".into(),
             code: "123456789".into(),
-            is_vat_payer: true,
-            vat_code: Some("LT123456789".into()),
             address: "Vilniaus g. 1, Vilnius".into(),
             iban: "LT123456789012345678".into(),
             bank_name: "Swedbank".into(),
@@ -158,7 +147,6 @@ mod tests {
             client_type: "company".into(),
             name: "UAB Klientas".into(),
             code: Some("987654321".into()),
-            vat_code: Some("LT987654321".into()),
             address: "Kauno g. 2, Kaunas".into(),
             email: Some("klientas@example.lt".into()),
             phone: None,
@@ -176,8 +164,6 @@ mod tests {
             unit: "val.".into(),
             quantity_micros: 5_000_000,
             unit_price_cents: 5000,
-            tax_rate_basis_points: 2100,
-            tax_profile_id: None,
         }]
     }
 
@@ -236,8 +222,6 @@ mod tests {
             unit: "vnt.".into(),
             quantity_micros: 0,
             unit_price_cents: 100,
-            tax_rate_basis_points: 2100,
-            tax_profile_id: None,
         }];
         assert!(validate_for_issue(&seller, &client, &items_zero_qty, "2026-08-26", "2026-08-26", "2026-09-09").is_err());
 
@@ -248,8 +232,6 @@ mod tests {
             unit: "vnt.".into(),
             quantity_micros: -1_000_000,
             unit_price_cents: 100,
-            tax_rate_basis_points: 2100,
-            tax_profile_id: None,
         }];
         assert!(validate_for_issue(&seller, &client, &items_neg_qty, "2026-08-26", "2026-08-26", "2026-09-09").is_err());
 
@@ -260,22 +242,8 @@ mod tests {
             unit: "vnt.".into(),
             quantity_micros: 1_000_000,
             unit_price_cents: -50,
-            tax_rate_basis_points: 2100,
-            tax_profile_id: None,
         }];
         assert!(validate_for_issue(&seller, &client, &items_neg_price, "2026-08-26", "2026-08-26", "2026-09-09").is_err());
-
-        // Neigiamas PVM tarifas
-        let items_neg_tax = vec![InvoiceItemInput {
-            id: None,
-            description: "Test".into(),
-            unit: "vnt.".into(),
-            quantity_micros: 1_000_000,
-            unit_price_cents: 100,
-            tax_rate_basis_points: -2100,
-            tax_profile_id: None,
-        }];
-        assert!(validate_for_issue(&seller, &client, &items_neg_tax, "2026-08-26", "2026-08-26", "2026-09-09").is_err());
     }
 
     #[test]
@@ -288,15 +256,12 @@ mod tests {
             unit: "val.".into(),
             quantity_micros: 1_000_000,
             unit_price_cents: 5000,
-            tax_rate_basis_points: 2100,
             subtotal_cents: 5000,
-            tax_cents: 1050,
-            total_cents: 6050,
-            tax_profile_id: None,
+            total_cents: 5000,
         }];
-        let hash1 = compute_canonical_hash("SF-0001", "2026-08-26", "{}", "{}", &items, 5000, 1050, 6050);
-        let hash2 = compute_canonical_hash("SF-0001", "2026-08-26", "{}", "{}", &items, 5000, 1050, 6050);
-        let hash3 = compute_canonical_hash("SF-0002", "2026-08-26", "{}", "{}", &items, 5000, 1050, 6050);
+        let hash1 = compute_canonical_hash("SF-0001", "2026-08-26", "{}", "{}", &items, 5000, 5000);
+        let hash2 = compute_canonical_hash("SF-0001", "2026-08-26", "{}", "{}", &items, 5000, 5000);
+        let hash3 = compute_canonical_hash("SF-0002", "2026-08-26", "{}", "{}", &items, 5000, 5000);
         assert_eq!(hash1, hash2);
         assert_ne!(hash1, hash3);
     }

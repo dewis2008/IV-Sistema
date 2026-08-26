@@ -8,11 +8,11 @@ pub fn list_clients(
     include_archived: bool,
 ) -> Result<Vec<Client>, AppError> {
     let sql = if include_archived {
-        "SELECT id, client_type, name, code, vat_code, address, email, phone, notes, is_archived, created_at, updated_at
+        "SELECT id, client_type, name, code, address, email, phone, notes, is_archived, created_at, updated_at
          FROM clients
          ORDER BY name ASC"
     } else {
-        "SELECT id, client_type, name, code, vat_code, address, email, phone, notes, is_archived, created_at, updated_at
+        "SELECT id, client_type, name, code, address, email, phone, notes, is_archived, created_at, updated_at
          FROM clients
          WHERE is_archived = 0
          ORDER BY name ASC"
@@ -26,14 +26,13 @@ pub fn list_clients(
                 client_type: row.get(1)?,
                 name: row.get(2)?,
                 code: row.get(3)?,
-                vat_code: row.get(4)?,
-                address: row.get(5)?,
-                email: row.get(6)?,
-                phone: row.get(7)?,
-                notes: row.get(8)?,
-                is_archived: row.get::<_, i64>(9)? != 0,
-                created_at: row.get(10)?,
-                updated_at: row.get(11)?,
+                address: row.get(4)?,
+                email: row.get(5)?,
+                phone: row.get(6)?,
+                notes: row.get(7)?,
+                is_archived: row.get::<_, i64>(8)? != 0,
+                created_at: row.get(9)?,
+                updated_at: row.get(10)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -43,7 +42,7 @@ pub fn list_clients(
 
 pub fn get_client_by_id(conn: &Connection, id: &str) -> Result<Client, AppError> {
     let mut stmt = conn.prepare(
-        "SELECT id, client_type, name, code, vat_code, address, email, phone, notes, is_archived, created_at, updated_at
+        "SELECT id, client_type, name, code, address, email, phone, notes, is_archived, created_at, updated_at
          FROM clients
          WHERE id = ?1",
     )?;
@@ -55,14 +54,13 @@ pub fn get_client_by_id(conn: &Connection, id: &str) -> Result<Client, AppError>
                 client_type: row.get(1)?,
                 name: row.get(2)?,
                 code: row.get(3)?,
-                vat_code: row.get(4)?,
-                address: row.get(5)?,
-                email: row.get(6)?,
-                phone: row.get(7)?,
-                notes: row.get(8)?,
-                is_archived: row.get::<_, i64>(9)? != 0,
-                created_at: row.get(10)?,
-                updated_at: row.get(11)?,
+                address: row.get(4)?,
+                email: row.get(5)?,
+                phone: row.get(6)?,
+                notes: row.get(7)?,
+                is_archived: row.get::<_, i64>(8)? != 0,
+                created_at: row.get(9)?,
+                updated_at: row.get(10)?,
             })
         })
         .map_err(|e| match e {
@@ -81,13 +79,12 @@ pub fn save_client(conn: &Connection, req: &SaveClientRequest) -> Result<Client,
 
     conn.execute(
         "INSERT INTO clients (
-            id, client_type, name, code, vat_code, address, email, phone, notes, is_archived, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            id, client_type, name, code, address, email, phone, notes, is_archived, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          ON CONFLICT(id) DO UPDATE SET
             client_type = excluded.client_type,
             name = excluded.name,
             code = excluded.code,
-            vat_code = excluded.vat_code,
             address = excluded.address,
             email = excluded.email,
             phone = excluded.phone,
@@ -99,7 +96,6 @@ pub fn save_client(conn: &Connection, req: &SaveClientRequest) -> Result<Client,
             req.client_type,
             req.name,
             req.code,
-            req.vat_code,
             req.address,
             req.email,
             req.phone,

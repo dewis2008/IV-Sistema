@@ -2,13 +2,13 @@ import { useState, useEffect } from 'react';
 import { DashboardSummary } from '@/bindings/api';
 import { getDashboardSummary, getInvoiceDetail } from '@/lib/ipc';
 import { useSeller } from '@/app/providers';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { formatMoneyEur } from '@/lib/money';
+import { calculateIvTaxes } from '@/lib/taxes';
 import {
   TrendingUp,
-  CreditCard,
   Clock,
   AlertCircle,
   Plus,
@@ -16,6 +16,8 @@ import {
   Users,
   Shield,
   ArrowUpRight,
+  Calculator,
+  Wallet,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import { InvoiceDetailModal } from '@/modules/invoices/InvoiceDetailModal';
@@ -63,6 +65,9 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
     }
   };
 
+  const totalRevenue = summary?.totalRevenueCents || 0;
+  const taxBreakdown = calculateIvTaxes(totalRevenue);
+
   return (
     <div className="space-y-5">
       {/* Pasveikinimas ir greiti veiksmai */}
@@ -70,7 +75,7 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
         <div>
           <h1 className="text-lg font-bold tracking-tight">Finansinė Suvestinė</h1>
           <p className="text-xs text-muted-foreground">
-            {activeSeller ? `${activeSeller.name} apskaitos apžvalga` : 'Pasirinkite arba sukurkite pardavėjo profilį'}
+            {activeSeller ? `${activeSeller.name} individualios veiklos apžvalga` : 'Pasirinkite arba sukurkite pardavėjo profilį'}
           </p>
         </div>
 
@@ -84,78 +89,223 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
 
       {/* KPI kortelių tinklelis */}
       <div className="grid grid-cols-4 gap-3.5">
-        {/* Mėnesio apyvarta */}
+        {/* Pajamos (Apyvarta) */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2 p-3.5">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Mėnesio apyvarta (išrašyta)
+              Bendra apyvarta (Bruto)
             </CardTitle>
             <TrendingUp className="h-4 w-4 text-primary" />
           </CardHeader>
           <CardContent className="p-3.5 pt-0">
             <div className="text-xl font-bold tracking-tight font-mono text-foreground">
-              {formatMoneyEur(summary?.currentMonthRevenueCents || 0)}
+              {formatMoneyEur(totalRevenue)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
-              Bendra visų laikų: {formatMoneyEur(summary?.totalRevenueCents || 0)}
+              Šį mėnesį: {formatMoneyEur(summary?.currentMonthRevenueCents || 0)}
             </p>
           </CardContent>
         </Card>
 
-        {/* Mėnesio gautos pajamos */}
-        <Card>
+        {/* Grynosios pajamos į rankas */}
+        <Card className="border-emerald-500/30 bg-emerald-500/5 dark:bg-emerald-950/10">
           <CardHeader className="flex flex-row items-center justify-between pb-2 p-3.5">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Mėnesio gautos įplaukos
+            <CardTitle className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+              <Wallet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              Lieka į rankas (Neto)
             </CardTitle>
-            <CreditCard className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+            <Badge variant="success" className="text-[10px] px-1.5 py-0">
+              {taxBreakdown.effectiveTaxRatePercent}% mokesčių
+            </Badge>
           </CardHeader>
           <CardContent className="p-3.5 pt-0">
             <div className="text-xl font-bold tracking-tight font-mono text-emerald-600 dark:text-emerald-400">
-              {formatMoneyEur(summary?.collectedMonthCents || 0)}
+              {taxBreakdown.formatted.netIncome}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
-              Faktiškai gauti pinigai į banką
+              Pajamos atskaičius visus mokesčius
             </p>
           </CardContent>
         </Card>
 
-        {/* Gautinos sumos */}
+        {/* Visi mokesčiai */}
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2 p-3.5">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Neapmokėtas likutis
+              Numatomi mokesčiai (2026 m.)
             </CardTitle>
-            <Clock className="h-4 w-4 text-amber-500" />
+            <Calculator className="h-4 w-4 text-amber-500" />
+          </CardHeader>
+          <CardContent className="p-3.5 pt-0">
+            <div className="text-xl font-bold tracking-tight font-mono text-foreground">
+              {taxBreakdown.formatted.totalTaxes}
+            </div>
+            <p className="text-[11px] text-muted-foreground mt-1">
+              VSD: {taxBreakdown.formatted.vsd} | PSD: {taxBreakdown.formatted.psd} | GPM: {taxBreakdown.formatted.gpm}
+            </p>
+          </CardContent>
+        </Card>
+
+        {/* Neapmokėtas likutis / Pradelsta */}
+        <Card className={summary?.overdueCount ? 'border-destructive/40 bg-destructive/5' : ''}>
+          <CardHeader className="flex flex-row items-center justify-between pb-2 p-3.5">
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Gautinas likutis
+            </CardTitle>
+            {summary?.overdueCount ? (
+              <AlertCircle className="h-4 w-4 text-destructive" />
+            ) : (
+              <Clock className="h-4 w-4 text-muted-foreground" />
+            )}
           </CardHeader>
           <CardContent className="p-3.5 pt-0">
             <div className="text-xl font-bold tracking-tight font-mono text-foreground">
               {formatMoneyEur(summary?.outstandingCents || 0)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
-              Laukiama klientų apmokėjimų
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Pradelstos sąskaitos */}
-        <Card className={summary?.overdueCount ? 'border-destructive/40 bg-destructive/5' : ''}>
-          <CardHeader className="flex flex-row items-center justify-between pb-2 p-3.5">
-            <CardTitle className="text-xs font-medium text-muted-foreground">
-              Pradelsti apmokėjimai
-            </CardTitle>
-            <AlertCircle className="h-4 w-4 text-destructive" />
-          </CardHeader>
-          <CardContent className="p-3.5 pt-0">
-            <div className="text-xl font-bold tracking-tight font-mono text-destructive">
-              {formatMoneyEur(summary?.overdueCents || 0)}
-            </div>
-            <p className="text-[11px] text-destructive font-medium mt-1">
-              {summary?.overdueCount || 0} pradelstų dokumentų
+              {summary?.overdueCount ? (
+                <span className="text-destructive font-medium">
+                  {summary.overdueCount} pradelstos ({formatMoneyEur(summary.overdueCents)})
+                </span>
+              ) : (
+                `Surinkta įplaukų: ${formatMoneyEur(summary?.collectedMonthCents || 0)}`
+              )}
             </p>
           </CardContent>
         </Card>
       </div>
+
+      {/* Prominent "Į rankas" / 2026 m. Mokesčių skaičiuoklės widget */}
+      <Card className="border-primary/20 shadow-xs">
+        <CardHeader className="p-4 pb-2 border-b flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <Calculator className="h-4 w-4 text-primary" />
+              2026 m. Individualios veiklos mokesčių ir pajamų „į rankas“ suvestinė
+            </CardTitle>
+            <CardDescription className="text-xs mt-0.5">
+              Taikoma individualiai veiklai pagal pažymą su 30% prezumpciniais leidžiamais atskaitymais
+            </CardDescription>
+          </div>
+          <div className="text-right">
+            <span className="text-[11px] text-muted-foreground mr-2">Efektyvus tarifas:</span>
+            <Badge variant="outline" className="font-mono font-bold">
+              {taxBreakdown.formatted.effectiveTaxRate}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-muted/40 border-b">
+                <tr>
+                  <th className="p-2.5 text-left font-semibold">Rodiklis</th>
+                  <th className="p-2.5 text-center font-semibold">Tarifas / Formulė</th>
+                  <th className="p-2.5 text-right font-semibold">Suma (€)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y font-mono">
+                <tr className="hover:bg-muted/20">
+                  <td className="p-2.5 font-sans font-medium text-foreground">
+                    Metinės pajamos (Gross apyvarta)
+                  </td>
+                  <td className="p-2.5 text-center text-muted-foreground font-sans">
+                    100% išrašyta suma
+                  </td>
+                  <td className="p-2.5 text-right font-bold text-foreground">
+                    {taxBreakdown.formatted.grossRevenue}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20 text-muted-foreground">
+                  <td className="p-2.5 font-sans">
+                    Leidžiami atskaitymai (sąnaudos)
+                  </td>
+                  <td className="p-2.5 text-center font-sans">
+                    30% nuo pajamų (be dokumentų)
+                  </td>
+                  <td className="p-2.5 text-right">
+                    -{taxBreakdown.formatted.deductions}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20 bg-muted/10">
+                  <td className="p-2.5 font-sans font-medium text-foreground">
+                    Apmokestinamasis IV pelnas
+                  </td>
+                  <td className="p-2.5 text-center text-muted-foreground font-sans">
+                    70% nuo pajamų
+                  </td>
+                  <td className="p-2.5 text-right font-semibold text-foreground">
+                    {taxBreakdown.formatted.taxableProfit}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20">
+                  <td className="p-2.5 font-sans">
+                    VSD (Valstybinis socialinis draudimas)
+                  </td>
+                  <td className="p-2.5 text-center text-muted-foreground font-sans">
+                    12.52% nuo 90% pelno
+                  </td>
+                  <td className="p-2.5 text-right text-destructive font-medium">
+                    {taxBreakdown.formatted.vsd}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20">
+                  <td className="p-2.5 font-sans">
+                    PSD (Privalomasis sveikatos draudimas)
+                  </td>
+                  <td className="p-2.5 text-center text-muted-foreground font-sans">
+                    6.98% nuo 90% pelno
+                  </td>
+                  <td className="p-2.5 text-right text-destructive font-medium">
+                    {taxBreakdown.formatted.psd}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20">
+                  <td className="p-2.5 font-sans">
+                    GPM (Gyventojų pajamų mokestis)
+                  </td>
+                  <td className="p-2.5 text-center text-muted-foreground font-sans">
+                    15% bazinis - 2026 m. kreditas ({taxBreakdown.formatted.gpmCredit})
+                  </td>
+                  <td className="p-2.5 text-right text-destructive font-medium">
+                    {taxBreakdown.formatted.gpm}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20 bg-destructive/5 font-semibold text-destructive">
+                  <td className="p-2.5 font-sans">
+                    Visi mokesčiai (VSD + PSD + GPM)
+                  </td>
+                  <td className="p-2.5 text-center font-sans text-xs">
+                    Sodra + VMI
+                  </td>
+                  <td className="p-2.5 text-right font-bold">
+                    {taxBreakdown.formatted.totalTaxes}
+                  </td>
+                </tr>
+
+                <tr className="bg-emerald-500/10 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 font-bold text-sm">
+                  <td className="p-3 font-sans flex items-center gap-2">
+                    <Wallet className="h-4 w-4" />
+                    LIEKA Į RANKAS (Grynosios pajamos)
+                  </td>
+                  <td className="p-3 text-center font-sans text-xs">
+                    Pajamos - Mokesčiai
+                  </td>
+                  <td className="p-3 text-right text-base text-emerald-600 dark:text-emerald-400">
+                    {taxBreakdown.formatted.netIncome}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Paskutinių sąskaitų sąrašas ir greitos nuorodos */}
       <div className="grid grid-cols-3 gap-4">
@@ -268,7 +418,7 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
                 onClick={() => onNavigate('reports')}
               >
                 <FileText className="h-3.5 w-3.5 mr-2 text-primary" />
-                PVM ir pajamų ataskaitos
+                Mokesčių ir pajamų ataskaitos
               </Button>
               <Button
                 variant="outline"

@@ -73,7 +73,6 @@ export function ClientsPage() {
       (c) =>
         c.name.toLowerCase().includes(q) ||
         (c.code && c.code.toLowerCase().includes(q)) ||
-        (c.vatCode && c.vatCode.toLowerCase().includes(q)) ||
         c.address.toLowerCase().includes(q)
     );
   }, [clients, search]);
@@ -101,16 +100,9 @@ export function ClientsPage() {
       },
       {
         accessorKey: 'code',
-        header: 'Kodas',
+        header: 'Kodas / Asmens kodas',
         cell: ({ row }) => (
           <span className="font-mono text-[11px]">{row.original.code || '-'}</span>
-        ),
-      },
-      {
-        accessorKey: 'vatCode',
-        header: 'PVM kodas',
-        cell: ({ row }) => (
-          <span className="font-mono text-[11px]">{row.original.vatCode || '-'}</span>
         ),
       },
       {

@@ -88,7 +88,7 @@ CREATE TABLE IF NOT EXISTS generated_documents (
 CREATE TRIGGER IF NOT EXISTS trg_prevent_update_issued_invoice
 BEFORE UPDATE ON invoices
 FOR EACH ROW
-WHEN OLD.status = 'issued'
+WHEN OLD.status = 'issued' AND NEW.status = 'issued'
 BEGIN
     SELECT RAISE(ABORT, 'Išrašytos sąskaitos modifikuoti negalima.');
 END;

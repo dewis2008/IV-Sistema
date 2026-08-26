@@ -2,23 +2,18 @@ use crate::error::AppError;
 use serde::{Deserialize, Serialize};
 
 pub const MICROS_PER_UNIT: i64 = 1_000_000;
-pub const BPS_PER_PERCENT: i64 = 100;
-pub const BPS_100_PERCENT: i64 = 10_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LineCalculation {
     pub quantity_micros: i64,
     pub unit_price_cents: i64,
-    pub tax_rate_basis_points: i64,
     pub subtotal_cents: i64,
-    pub tax_cents: i64,
     pub total_cents: i64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DocumentTotals {
     pub subtotal_cents: i64,
-    pub tax_cents: i64,
     pub total_cents: i64,
 }
 
@@ -34,56 +29,32 @@ pub fn calculate_line_subtotal(quantity_micros: i64, unit_price_cents: i64) -> i
     rounded as i64
 }
 
-/// Apskaičiuoja eilutės PVM sumą su apvalinimu half-up iki cento
-pub fn calculate_line_tax(subtotal_cents: i64, tax_rate_basis_points: i64) -> i64 {
-    if tax_rate_basis_points == 0 || subtotal_cents == 0 {
-        return 0;
-    }
-    let product = (subtotal_cents as i128) * (tax_rate_basis_points as i128);
-    let half = BPS_100_PERCENT as i128 / 2;
-    let rounded = if product >= 0 {
-        (product + half) / (BPS_100_PERCENT as i128)
-    } else {
-        (product - half) / (BPS_100_PERCENT as i128)
-    };
-    rounded as i64
-}
-
 /// Apskaičiuoja pilną eilutės kalkuliaciją
 pub fn calculate_line(
     quantity_micros: i64,
     unit_price_cents: i64,
-    tax_rate_basis_points: i64,
 ) -> LineCalculation {
     let subtotal_cents = calculate_line_subtotal(quantity_micros, unit_price_cents);
-    let tax_cents = calculate_line_tax(subtotal_cents, tax_rate_basis_points);
-    let total_cents = subtotal_cents + tax_cents;
+    let total_cents = subtotal_cents;
 
     LineCalculation {
         quantity_micros,
         unit_price_cents,
-        tax_rate_basis_points,
         subtotal_cents,
-        tax_cents,
         total_cents,
     }
 }
 
 /// Apskaičiuoja bendras dokumento sumas iš visų eilučių
 pub fn calculate_document_totals(lines: &[LineCalculation]) -> DocumentTotals {
-    let mut subtotal_cents: i64 = 0;
-    let mut tax_cents: i64 = 0;
+    let mut total_cents: i64 = 0;
 
     for line in lines {
-        subtotal_cents = subtotal_cents.saturating_add(line.subtotal_cents);
-        tax_cents = tax_cents.saturating_add(line.tax_cents);
+        total_cents = total_cents.saturating_add(line.total_cents);
     }
 
-    let total_cents = subtotal_cents.saturating_add(tax_cents);
-
     DocumentTotals {
-        subtotal_cents,
-        tax_cents,
+        subtotal_cents: total_cents,
         total_cents,
     }
 }
@@ -349,25 +320,21 @@ mod tests {
 
     #[test]
     fn test_line_calculations() {
-        // 1 vnt. x 10.00 € (21% PVM)
-        let calc = calculate_line(1_000_000, 1000, 2100);
+        // 1 vnt. x 10.00 €
+        let calc = calculate_line(1_000_000, 1000);
         assert_eq!(calc.subtotal_cents, 1000);
-        assert_eq!(calc.tax_cents, 210);
-        assert_eq!(calc.total_cents, 1210);
+        assert_eq!(calc.total_cents, 1000);
 
-        // 2.5 vnt. x 12.33 € (21% PVM)
+        // 2.5 vnt. x 12.33 €
         // 2.5 * 1233 = 3082.5 -> half-up -> 3083
-        // 3083 * 0.21 = 647.43 -> half-up -> 647
-        let calc2 = calculate_line(2_500_000, 1233, 2100);
+        let calc2 = calculate_line(2_500_000, 1233);
         assert_eq!(calc2.subtotal_cents, 3083);
-        assert_eq!(calc2.tax_cents, 647);
-        assert_eq!(calc2.total_cents, 3730);
+        assert_eq!(calc2.total_cents, 3083);
 
-        // 0.333333 vnt. x 30.00 € (0% PVM)
+        // 0.333333 vnt. x 30.00 €
         // 333333 * 3000 = 999999000 / 1000000 = 999.999 -> 1000
-        let calc3 = calculate_line(333_333, 3000, 0);
+        let calc3 = calculate_line(333_333, 3000);
         assert_eq!(calc3.subtotal_cents, 1000);
-        assert_eq!(calc3.tax_cents, 0);
         assert_eq!(calc3.total_cents, 1000);
     }
 

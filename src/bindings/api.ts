@@ -4,13 +4,11 @@ export interface SellerProfile {
   id: string;
   name: string;
   code: string;
-  vatCode?: string | null;
   address: string;
   email: string;
   phone: string;
   iban: string;
   bankName: string;
-  isVatPayer: boolean;
   logoDataUrl?: string | null;
   isActive: boolean;
   createdAt: string;
@@ -21,13 +19,11 @@ export interface SaveSellerProfileRequest {
   id?: string | null;
   name: string;
   code: string;
-  vatCode?: string | null;
   address: string;
   email: string;
   phone: string;
   iban: string;
   bankName: string;
-  isVatPayer: boolean;
   logoDataUrl?: string | null;
   isActive: boolean;
 }
@@ -37,7 +33,6 @@ export interface Client {
   clientType: 'individual' | 'company';
   name: string;
   code?: string | null;
-  vatCode?: string | null;
   address: string;
   email?: string | null;
   phone?: string | null;
@@ -52,36 +47,11 @@ export interface SaveClientRequest {
   clientType: 'individual' | 'company';
   name: string;
   code?: string | null;
-  vatCode?: string | null;
   address: string;
   email?: string | null;
   phone?: string | null;
   notes?: string | null;
   isArchived: boolean;
-}
-
-export interface TaxProfile {
-  id: string;
-  sellerProfileId: string;
-  name: string;
-  rateBasisPoints: number; // e.g. 2100 for 21%
-  schemeCode: string;
-  legalReference?: string | null;
-  isDefault: boolean;
-  isActive: boolean;
-  version: number;
-  createdAt: string;
-}
-
-export interface SaveTaxProfileRequest {
-  id?: string | null;
-  sellerProfileId: string;
-  name: string;
-  rateBasisPoints: number;
-  schemeCode: string;
-  legalReference?: string | null;
-  isDefault: boolean;
-  isActive: boolean;
 }
 
 export interface DocumentSeries {
@@ -113,11 +83,8 @@ export interface InvoiceItem {
   unit: string;
   quantityMicros: number; // 1_000_000 = 1 vnt.
   unitPriceCents: number;
-  taxRateBasisPoints: number;
   subtotalCents: number;
-  taxCents: number;
   totalCents: number;
-  taxProfileId?: string | null;
 }
 
 export interface InvoiceItemInput {
@@ -126,8 +93,6 @@ export interface InvoiceItemInput {
   unit: string;
   quantityMicros: number;
   unitPriceCents: number;
-  taxRateBasisPoints: number;
-  taxProfileId?: string | null;
 }
 
 export interface Invoice {
@@ -144,7 +109,6 @@ export interface Invoice {
   serviceDate: string;
   dueDate: string;
   subtotalCents: number;
-  taxCents: number;
   totalCents: number;
   paidCents: number;
   paymentStatus: 'unpaid' | 'partial' | 'paid' | 'overdue' | 'credited';
@@ -260,18 +224,9 @@ export interface DashboardSummary {
 export interface MonthlyRevenuePoint {
   month: string;
   subtotalCents: number;
-  taxCents: number;
   totalCents: number;
   collectedCents: number;
   count: number;
-}
-
-export interface VatReportEntry {
-  rateBasisPoints: number;
-  schemeCode: string;
-  netAmountCents: number;
-  taxAmountCents: number;
-  grossAmountCents: number;
 }
 
 export interface TopClientReportEntry {
@@ -294,7 +249,6 @@ export interface ReportSummary {
   dateFrom: string;
   dateTo: string;
   monthlyBreakdown: MonthlyRevenuePoint[];
-  vatBreakdown: VatReportEntry[];
   topClients: TopClientReportEntry[];
   aging: AgingReportSummary;
 }

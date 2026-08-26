@@ -30,8 +30,6 @@ fn test_complete_invoice_lifecycle_and_triggers() {
             id: None,
             name: "Jonas Jonaitis".into(),
             code: "39001010000".into(),
-            is_vat_payer: true,
-            vat_code: Some("LT100001234512".into()),
             address: "Gedimino pr. 1, Vilnius".into(),
             iban: "LT123456789012345678".into(),
             bank_name: "Swedbank".into(),
@@ -51,7 +49,6 @@ fn test_complete_invoice_lifecycle_and_triggers() {
             client_type: "company".into(),
             name: "UAB Verslas".into(),
             code: Some("300000001".into()),
-            vat_code: Some("LT300000001".into()),
             address: "Savanorių pr. 10, Kaunas".into(),
             email: Some("info@verslas.lt".into()),
             phone: None,
@@ -86,8 +83,6 @@ fn test_complete_invoice_lifecycle_and_triggers() {
                     unit: "val.".into(),
                     quantity_micros: 10_000_000, // 10 val.
                     unit_price_cents: 5000,      // 50.00 € / val.
-                    tax_rate_basis_points: 2100, // 21%
-                    tax_profile_id: None,
                 },
                 InvoiceItemInput {
                     id: None,
@@ -95,8 +90,6 @@ fn test_complete_invoice_lifecycle_and_triggers() {
                     unit: "val.".into(),
                     quantity_micros: 2_000_000, // 2 val.
                     unit_price_cents: 8000,     // 80.00 € / val.
-                    tax_rate_basis_points: 2100,
-                    tax_profile_id: None,
                 },
             ],
         },
@@ -105,8 +98,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
 
     assert_eq!(draft.invoice.status, "draft");
     assert_eq!(draft.invoice.subtotal_cents, 66000); // 500.00 + 160.00 = 660.00 €
-    assert_eq!(draft.invoice.tax_cents, 13860);      // 660 * 0.21 = 138.60 €
-    assert_eq!(draft.invoice.total_cents, 79860);    // 798.60 €
+    assert_eq!(draft.invoice.total_cents, 66000);    // 660.00 €
 
     // 5. Išrašome sąskaitą faktūrą
     let issued = issue_invoice(&mut conn, &draft.invoice.id, &series.id).unwrap();
@@ -167,8 +159,6 @@ fn test_complete_invoice_lifecycle_and_triggers() {
                 unit: "val.".into(),
                 quantity_micros: 2_000_000, // 2 val.
                 unit_price_cents: 5000,
-                tax_rate_basis_points: 2100,
-                tax_profile_id: None,
             }],
         },
     )
@@ -177,7 +167,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     assert_eq!(credit_doc.invoice.status, "issued");
     assert_eq!(credit_doc.invoice.kind, "credit_note");
     assert_eq!(credit_doc.invoice.full_number.as_deref(), Some("KS-0001"));
-    assert_eq!(credit_doc.invoice.total_cents, -12100); // -(100 + 21) = -121.00 €
+    assert_eq!(credit_doc.invoice.total_cents, -10000); // -100.00 €
 
     // 10. Tikriname serijos tipo validaciją (SF negalima išrašyti su KS serija)
     let bad_series_draft = save_draft(
@@ -198,8 +188,6 @@ fn test_complete_invoice_lifecycle_and_triggers() {
                 unit: "vnt.".into(),
                 quantity_micros: 1_000_000,
                 unit_price_cents: 1000,
-                tax_rate_basis_points: 0,
-                tax_profile_id: None,
             }],
         },
     )
@@ -215,7 +203,6 @@ fn test_complete_invoice_lifecycle_and_triggers() {
             client_type: "company".into(),
             name: "UAB Pakeistas Pavadinimas".into(),
             code: Some("300000001".into()),
-            vat_code: Some("LT300000001".into()),
             address: "Naujas Adresas 1".into(),
             email: Some("naujas@verslas.lt".into()),
             phone: None,

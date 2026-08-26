@@ -176,28 +176,10 @@ export function InvoicesPage() {
         ),
       },
       {
-        accessorKey: 'subtotalCents',
-        header: () => <div className="text-right">Be PVM</div>,
-        cell: ({ row }) => (
-          <div className="text-right font-mono text-[11px]">
-            {formatMoneyEur(row.original.subtotalCents)}
-          </div>
-        ),
-      },
-      {
-        accessorKey: 'taxCents',
-        header: () => <div className="text-right">PVM</div>,
-        cell: ({ row }) => (
-          <div className="text-right font-mono text-[11px] text-muted-foreground">
-            {formatMoneyEur(row.original.taxCents)}
-          </div>
-        ),
-      },
-      {
         accessorKey: 'totalCents',
         header: ({ column }) => (
           <div className="text-right">
-            <SortableHeader title="Bendra suma" column={column} />
+            <SortableHeader title="Suma" column={column} />
           </div>
         ),
         cell: ({ row }) => (

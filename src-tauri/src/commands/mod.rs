@@ -8,4 +8,4 @@ pub mod reports;
 pub mod sellers;
 pub mod series;
 pub mod settings;
-pub mod tax_profiles;
+

@@ -101,7 +101,7 @@ pub fn format_money_eur(cents: i64) -> String {
     let len = chars.len();
 
     for (i, &ch) in chars.iter().enumerate() {
-        if i > 0 && (len - i) % 3 == 0 {
+        if i > 0 && (len - i).is_multiple_of(3) {
             formatted_euros.push(' ');
         }
         formatted_euros.push(ch);
@@ -258,7 +258,7 @@ fn get_currency_form(n: i64) -> &'static str {
         "eurų"
     } else if last_one == 1 {
         "euras"
-    } else if last_one >= 2 && last_one <= 9 {
+    } else if (2..=9).contains(&last_one) {
         "eurai"
     } else {
         "eurų"
@@ -310,7 +310,7 @@ fn number_to_words_lt(n: i64) -> String {
                 chunk_words.push(hundreds[h].to_string());
             }
 
-            if rem >= 10 && rem <= 19 {
+            if (10..=19).contains(&rem) {
                 chunk_words.push(teens[rem - 10].to_string());
             } else {
                 if t > 0 {
@@ -322,11 +322,11 @@ fn number_to_words_lt(n: i64) -> String {
             }
 
             if scale_idx > 0 {
-                let scale_word = if rem >= 11 && rem <= 19 {
+                let scale_word = if (11..=19).contains(&rem) {
                     scales[scale_idx].2
                 } else if o == 1 {
                     scales[scale_idx].0
-                } else if o >= 2 && o <= 9 {
+                } else if (2..=9).contains(&o) {
                     scales[scale_idx].1
                 } else {
                     scales[scale_idx].2

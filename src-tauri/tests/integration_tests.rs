@@ -179,7 +179,78 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     assert_eq!(credit_doc.invoice.full_number.as_deref(), Some("KS-0001"));
     assert_eq!(credit_doc.invoice.total_cents, -12100); // -(100 + 21) = -121.00 €
 
-    // 10. Tikriname šifruotos atsarginės kopijos sukūrimą ir atstatymą
+    // 10. Tikriname serijos tipo validaciją (SF negalima išrašyti su KS serija)
+    let bad_series_draft = save_draft(
+        &mut conn,
+        &SaveDraftRequest {
+            id: None,
+            seller_profile_id: seller.id.clone(),
+            client_id: client.id.clone(),
+            series_id: Some(credit_series.id.clone()),
+            issue_date: "2026-08-26".into(),
+            service_date: "2026-08-26".into(),
+            due_date: "2026-09-09".into(),
+            notes: None,
+            payment_terms: None,
+            items: vec![InvoiceItemInput {
+                id: None,
+                description: "Test".into(),
+                unit: "vnt.".into(),
+                quantity_micros: 1_000_000,
+                unit_price_cents: 1000,
+                tax_rate_basis_points: 0,
+                tax_profile_id: None,
+            }],
+        },
+    )
+    .unwrap();
+    let bad_issue_res = issue_invoice(&mut conn, &bad_series_draft.invoice.id, &credit_series.id);
+    assert!(bad_issue_res.is_err(), "Turėjo nepavykti išrašyti sąskaitos su netinkamo tipo serija");
+
+    // 11. Tikriname snapshot atsparumą: atnaujinus pirkėją, išrašytos sąskaitos get_invoice_detail turi rodyti seną snapshot
+    save_client(
+        &mut conn,
+        &SaveClientRequest {
+            id: Some(client.id.clone()),
+            client_type: "company".into(),
+            name: "UAB Pakeistas Pavadinimas".into(),
+            code: Some("300000001".into()),
+            vat_code: Some("LT300000001".into()),
+            address: "Naujas Adresas 1".into(),
+            email: Some("naujas@verslas.lt".into()),
+            phone: None,
+            notes: None,
+            is_archived: false,
+        },
+    )
+    .unwrap();
+
+    let issued_detail = get_invoice_detail(&conn, &issued.invoice.id).unwrap();
+    assert_eq!(issued_detail.client.unwrap().name, "UAB Verslas", "Išrašytos sąskaitos pirkėjas turi likti nepakitęs iš snapshot");
+
+    // 12. Tikriname list_invoices SQL filtravimą pagal payment_status
+    let unpaid_list = iv_sistema_lib::db::repositories::invoice_repo::list_invoices(
+        &conn,
+        &iv_sistema_lib::domain::contracts::InvoiceFilterQuery {
+            seller_profile_id: Some(seller.id.clone()),
+            client_id: None,
+            status: Some("issued".into()),
+            payment_status: Some("unpaid".into()),
+            kind: None,
+            date_from: None,
+            date_to: None,
+            search: None,
+            sort_by: None,
+            sort_direction: None,
+            page: Some(1),
+            page_size: Some(10),
+        },
+    )
+    .unwrap();
+    assert_eq!(unpaid_list.invoices.len(), 1);
+    assert_eq!(unpaid_list.total_count, 1);
+
+    // 13. Tikriname šifruotos atsarginės kopijos sukūrimą ir atstatymą
     let pdf_dir = dir.path().join("pdfs");
     std::fs::create_dir_all(&pdf_dir).unwrap();
     let backup_file = dir.path().join("backup.ivbackup");
@@ -195,7 +266,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     let target_db = restore_dir.join("restored.db");
     let target_pdfs = restore_dir.join("restored_pdfs");
 
-    let restore_res = restore_backup(&conn, &target_db, &target_pdfs, &backup_file, password).unwrap();
-    assert_eq!(restore_res.restored_invoices, 2);
+    let (restore_res, _new_conn) = restore_backup(&conn, &target_db, &target_pdfs, &backup_file, password).unwrap();
+    assert_eq!(restore_res.restored_invoices, 3);
     assert_eq!(restore_res.restored_clients, 1);
 }

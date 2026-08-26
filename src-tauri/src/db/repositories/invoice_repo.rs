@@ -1,8 +1,8 @@
 use crate::db::repositories::client_repo::get_client_by_id;
 use crate::db::repositories::seller_repo::get_seller_by_id;
 use crate::domain::contracts::{
-    CreateCreditNoteRequest, Invoice, InvoiceDetail, InvoiceFilterQuery, InvoiceItem,
-    InvoiceItemInput, InvoiceListResponse, SaveDraftRequest,
+    Client, CreateCreditNoteRequest, Invoice, InvoiceDetail, InvoiceFilterQuery, InvoiceItem,
+    InvoiceItemInput, InvoiceListResponse, SaveDraftRequest, SellerProfile,
 };
 use crate::domain::credit_note::validate_credit_note_creation;
 use crate::domain::invoice::{compute_canonical_hash, validate_for_issue, GENERATOR_VERSION};
@@ -21,45 +21,49 @@ pub fn list_invoices(
     let mut where_clauses = Vec::new();
     let mut params_vec: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
 
+    let today_str = Local::now().date_naive().format("%Y-%m-%d").to_string();
+    params_vec.push(Box::new(today_str));
+    let today_idx = params_vec.len();
+
     if let Some(ref s_id) = query.seller_profile_id {
         if !s_id.is_empty() {
             params_vec.push(Box::new(s_id.clone()));
-            where_clauses.push(format!("i.seller_profile_id = ?{}", params_vec.len()));
+            where_clauses.push(format!("seller_profile_id = ?{}", params_vec.len()));
         }
     }
 
     if let Some(ref c_id) = query.client_id {
         if !c_id.is_empty() {
             params_vec.push(Box::new(c_id.clone()));
-            where_clauses.push(format!("i.client_id = ?{}", params_vec.len()));
+            where_clauses.push(format!("client_id = ?{}", params_vec.len()));
         }
     }
 
     if let Some(ref status) = query.status {
         if status != "all" && !status.is_empty() {
             params_vec.push(Box::new(status.clone()));
-            where_clauses.push(format!("i.status = ?{}", params_vec.len()));
+            where_clauses.push(format!("status = ?{}", params_vec.len()));
         }
     }
 
     if let Some(ref kind) = query.kind {
         if kind != "all" && !kind.is_empty() {
             params_vec.push(Box::new(kind.clone()));
-            where_clauses.push(format!("i.kind = ?{}", params_vec.len()));
+            where_clauses.push(format!("kind = ?{}", params_vec.len()));
         }
     }
 
     if let Some(ref d_from) = query.date_from {
         if !d_from.is_empty() {
             params_vec.push(Box::new(d_from.clone()));
-            where_clauses.push(format!("i.issue_date >= ?{}", params_vec.len()));
+            where_clauses.push(format!("issue_date >= ?{}", params_vec.len()));
         }
     }
 
     if let Some(ref d_to) = query.date_to {
         if !d_to.is_empty() {
             params_vec.push(Box::new(d_to.clone()));
-            where_clauses.push(format!("i.issue_date <= ?{}", params_vec.len()));
+            where_clauses.push(format!("issue_date <= ?{}", params_vec.len()));
         }
     }
 
@@ -72,9 +76,16 @@ pub fn list_invoices(
             params_vec.push(Box::new(pattern));
             let p2 = params_vec.len();
             where_clauses.push(format!(
-                "(i.full_number LIKE ?{} OR c.name LIKE ?{})",
+                "(full_number LIKE ?{} OR client_name LIKE ?{})",
                 p1, p2
             ));
+        }
+    }
+
+    if let Some(ref ps) = query.payment_status {
+        if ps != "all" && !ps.is_empty() {
+            params_vec.push(Box::new(ps.clone()));
+            where_clauses.push(format!("payment_status = ?{}", params_vec.len()));
         }
     }
 
@@ -85,22 +96,45 @@ pub fn list_invoices(
     };
 
     let sort_col = match query.sort_by.as_deref() {
-        Some("issue_date") => "i.issue_date",
-        Some("full_number") => "i.full_number",
-        Some("total_cents") => "i.total_cents",
-        Some("due_date") => "i.due_date",
-        _ => "i.created_at",
+        Some("issue_date") => "issue_date",
+        Some("full_number") => "full_number",
+        Some("total_cents") => "total_cents",
+        Some("due_date") => "due_date",
+        _ => "created_at",
     };
     let sort_dir = match query.sort_direction.as_deref() {
         Some("asc") => "ASC",
         _ => "DESC",
     };
 
+    let base_cte = format!(
+        "WITH enriched_invoices AS (
+            SELECT i.id, i.seller_profile_id, i.client_id, i.series_id, i.kind, i.status,
+                   i.series, i.number, i.full_number, i.issue_date, i.service_date, i.due_date,
+                   i.subtotal_cents, i.tax_cents, i.total_cents, i.notes, i.payment_terms,
+                   i.currency, i.original_invoice_id, i.seller_snapshot_json, i.client_snapshot_json,
+                   i.tax_snapshot_json, i.canonical_hash, i.generator_version, i.created_at,
+                   i.updated_at, i.issued_at,
+                   c.name AS client_name,
+                   COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) AS paid_cents,
+                   CASE
+                       WHEN i.kind = 'credit_note' THEN 'credited'
+                       WHEN i.status = 'draft' THEN 'unpaid'
+                       WHEN (COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) >= i.total_cents AND i.total_cents > 0) THEN 'paid'
+                       WHEN i.due_date < ?{today_idx} THEN 'overdue'
+                       WHEN (COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) > 0) THEN 'partial'
+                       ELSE 'unpaid'
+                   END AS payment_status
+            FROM invoices i
+            JOIN clients c ON i.client_id = c.id
+        )"
+    );
+
     let count_sql = format!(
-        "SELECT COUNT(*) FROM invoices i
-         JOIN clients c ON i.client_id = c.id
+        "{}
+         SELECT COUNT(*) FROM enriched_invoices
          {}",
-        where_sql
+        base_cte, where_sql
     );
 
     let mut count_stmt = conn.prepare(&count_sql)?;
@@ -110,60 +144,43 @@ pub fn list_invoices(
     drop(count_stmt);
 
     let page = query.page.unwrap_or(1).max(1);
-    let page_size = query.page_size.unwrap_or(50).clamp(1, 200);
+    let page_size = query.page_size.unwrap_or(50).clamp(1, 1_000_000);
     let offset = (page - 1) * page_size;
 
     let list_sql = format!(
-        "SELECT i.id, i.seller_profile_id, i.client_id, i.series_id, i.kind, i.status,
-                i.series, i.number, i.full_number, i.issue_date, i.service_date, i.due_date,
-                i.subtotal_cents, i.tax_cents, i.total_cents, i.notes, i.payment_terms,
-                i.currency, i.original_invoice_id, i.seller_snapshot_json, i.client_snapshot_json,
-                i.tax_snapshot_json, i.canonical_hash, i.generator_version, i.created_at,
-                i.updated_at, i.issued_at,
-                COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) AS paid_cents
-         FROM invoices i
-         JOIN clients c ON i.client_id = c.id
+        "{}
+         SELECT id, seller_profile_id, client_id, series_id, kind, status,
+                series, number, full_number, issue_date, service_date, due_date,
+                subtotal_cents, tax_cents, total_cents, notes, payment_terms,
+                currency, original_invoice_id, seller_snapshot_json, client_snapshot_json,
+                tax_snapshot_json, canonical_hash, generator_version, created_at,
+                updated_at, issued_at, paid_cents, payment_status
+         FROM enriched_invoices
          {}
          ORDER BY {} {}
          LIMIT {} OFFSET {}",
-        where_sql, sort_col, sort_dir, page_size, offset
+        base_cte, where_sql, sort_col, sort_dir, page_size, offset
     );
 
     let mut list_stmt = conn.prepare(&list_sql)?;
-    let today = Local::now().date_naive();
-
     let invoices = list_stmt
         .query_map(&rusqlite_params[..], |row| {
-            let kind: String = row.get(4)?;
-            let total_cents: i64 = row.get(14)?;
-            let due_date: String = row.get(11)?;
-            let paid_cents: i64 = row.get(27)?;
-            let status: String = row.get(5)?;
-
-            let payment_status = if status == "draft" {
-                "unpaid".to_string()
-            } else {
-                derive_payment_status(&kind, total_cents, paid_cents, &due_date, today)
-            };
-
             Ok(Invoice {
                 id: row.get(0)?,
                 seller_profile_id: row.get(1)?,
                 client_id: row.get(2)?,
                 series_id: row.get(3)?,
-                kind,
-                status,
+                kind: row.get(4)?,
+                status: row.get(5)?,
                 series: row.get(6)?,
                 number: row.get(7)?,
                 full_number: row.get(8)?,
                 issue_date: row.get(9)?,
                 service_date: row.get(10)?,
-                due_date,
+                due_date: row.get(11)?,
                 subtotal_cents: row.get(12)?,
                 tax_cents: row.get(13)?,
-                total_cents,
-                paid_cents,
-                payment_status,
+                total_cents: row.get(14)?,
                 notes: row.get(15)?,
                 payment_terms: row.get(16)?,
                 currency: row.get(17)?,
@@ -176,25 +193,14 @@ pub fn list_invoices(
                 created_at: row.get(24)?,
                 updated_at: row.get(25)?,
                 issued_at: row.get(26)?,
+                paid_cents: row.get(27)?,
+                payment_status: row.get(28)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
 
-    let filtered_invoices = if let Some(ref ps) = query.payment_status {
-        if ps != "all" && !ps.is_empty() {
-            invoices
-                .into_iter()
-                .filter(|inv| &inv.payment_status == ps)
-                .collect()
-        } else {
-            invoices
-        }
-    } else {
-        invoices
-    };
-
     Ok(InvoiceListResponse {
-        invoices: filtered_invoices,
+        invoices,
         total_count,
         page,
         page_size,
@@ -307,8 +313,16 @@ pub fn get_invoice_items(conn: &Connection, invoice_id: &str) -> Result<Vec<Invo
 pub fn get_invoice_detail(conn: &Connection, id: &str) -> Result<InvoiceDetail, AppError> {
     let invoice = get_invoice_by_id(conn, id)?;
     let items = get_invoice_items(conn, id)?;
-    let seller = get_seller_by_id(conn, &invoice.seller_profile_id).ok();
-    let client = get_client_by_id(conn, &invoice.client_id).ok();
+    let seller = invoice
+        .seller_snapshot_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<SellerProfile>(s).ok())
+        .or_else(|| get_seller_by_id(conn, &invoice.seller_profile_id).ok());
+    let client = invoice
+        .client_snapshot_json
+        .as_deref()
+        .and_then(|s| serde_json::from_str::<Client>(s).ok())
+        .or_else(|| get_client_by_id(conn, &invoice.client_id).ok());
 
     let original_invoice = if let Some(ref orig_id) = invoice.original_invoice_id {
         get_invoice_by_id(conn, orig_id).ok().map(Box::new)
@@ -494,7 +508,7 @@ pub fn issue_invoice(
             "SELECT seller_profile_id, client_id, status, issue_date, service_date, due_date
              FROM invoices WHERE id = ?1",
         )?;
-        let res = stmt.query_row(params![invoice_id], |row| {
+        stmt.query_row(params![invoice_id], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
@@ -504,8 +518,7 @@ pub fn issue_invoice(
                 row.get::<_, String>(5)?,
             ))
         })
-        .map_err(|_| AppError::NotFound("Sąskaita nerasta".into()))?;
-        res
+        .map_err(|_| AppError::NotFound("Sąskaita nerasta".into()))?
     };
 
     if status == "issued" {
@@ -547,17 +560,16 @@ pub fn issue_invoice(
 
     let (series_code, next_number, digit_count) = {
         let mut s_stmt = tx.prepare(
-            "SELECT series, next_number, digit_count FROM document_series WHERE id = ?1 AND seller_profile_id = ?2",
+            "SELECT series, next_number, digit_count FROM document_series WHERE id = ?1 AND seller_profile_id = ?2 AND doc_type = 'invoice' AND is_active = 1",
         )?;
-        let res = s_stmt.query_row(params![series_id, seller_id], |row| {
+        s_stmt.query_row(params![series_id, seller_id], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, i64>(1)?,
                 row.get::<_, i64>(2)?,
             ))
         })
-        .map_err(|_| AppError::NotFound("Dokumentų serija nerasta arba nepriklauso šiam pardavėjui".into()))?;
-        res
+        .map_err(|_| AppError::Validation("Dokumentų serija nerasta, yra neaktyvi arba netinkamo tipo sąskaitai".into()))?
     };
 
     let full_number = format_invoice_number(&series_code, next_number, digit_count);
@@ -698,17 +710,16 @@ pub fn create_credit_note(
 
     let (series_code, next_number, digit_count) = {
         let mut s_stmt = tx.prepare(
-            "SELECT series, next_number, digit_count FROM document_series WHERE id = ?1 AND seller_profile_id = ?2",
+            "SELECT series, next_number, digit_count FROM document_series WHERE id = ?1 AND seller_profile_id = ?2 AND doc_type = 'credit_note' AND is_active = 1",
         )?;
-        let res = s_stmt.query_row(params![req.series_id, original.seller_profile_id], |row| {
+        s_stmt.query_row(params![req.series_id, original.seller_profile_id], |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, i64>(1)?,
                 row.get::<_, i64>(2)?,
             ))
         })
-        .map_err(|_| AppError::NotFound("Kreditinių serija nerasta".into()))?;
-        res
+        .map_err(|_| AppError::Validation("Kreditinių sąskaitų serija nerasta, yra neaktyvi arba netinkamo tipo".into()))?
     };
 
     let full_number = format_invoice_number(&series_code, next_number, digit_count);

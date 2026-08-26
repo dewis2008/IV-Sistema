@@ -8,21 +8,22 @@ import {
   parseQuantityMicros,
   amountInWordsLt,
 } from './money';
-import testVectors from '../../tests/fixtures/money-vectors.json';
 
-describe('Money arithmetic matching Rust domain', () => {
-  it('passes all golden test vectors', () => {
-    for (const vector of testVectors) {
-      const result = calculateLine(
-        vector.quantityMicros,
-        vector.unitPriceCents,
-        vector.taxRateBasisPoints
-      );
+describe('Money arithmetic matching IV domain', () => {
+  it('calculates line total correctly', () => {
+    // 1 vnt. * 100.50 €
+    const res1 = calculateLine(1000000, 10050);
+    expect(res1.subtotalCents).toBe(10050);
+    expect(res1.totalCents).toBe(10050);
 
-      expect(result.subtotalCents).toBe(vector.expectedSubtotalCents);
-      expect(result.taxCents).toBe(vector.expectedTaxCents);
-      expect(result.totalCents).toBe(vector.expectedTotalCents);
-    }
+    // 2.5 vnt. * 10.00 € = 25.00 €
+    const res2 = calculateLine(2500000, 1000);
+    expect(res2.subtotalCents).toBe(2500);
+    expect(res2.totalCents).toBe(2500);
+
+    // 3.333333 vnt. * 10.00 € = 33.33 €
+    const res3 = calculateLine(3333333, 1000);
+    expect(res3.totalCents).toBe(3333);
   });
 
   it('formats money to Lithuanian EUR strings correctly', () => {
@@ -61,12 +62,11 @@ describe('Money arithmetic matching Rust domain', () => {
 
   it('calculates document totals correctly', () => {
     const lines = [
-      { subtotalCents: 1000, taxCents: 210 },
-      { subtotalCents: 3083, taxCents: 647 },
+      { totalCents: 1000 },
+      { totalCents: 3083 },
     ];
     const totals = calculateDocumentTotals(lines);
     expect(totals.subtotalCents).toBe(4083);
-    expect(totals.taxCents).toBe(857);
-    expect(totals.totalCents).toBe(4940);
+    expect(totals.totalCents).toBe(4083);
   });
 });

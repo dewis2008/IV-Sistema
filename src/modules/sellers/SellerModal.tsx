@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { SellerProfile } from '@/bindings/api';
 import { saveSeller } from '@/lib/ipc';
 import { useToast } from '@/components/ui/toast';
-import { validateIbanLt, validateVatCodeLt } from '@/lib/validation';
+import { validateIbanLt } from '@/lib/validation';
 
 interface SellerModalProps {
   isOpen: boolean;
@@ -19,8 +19,6 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
-  const [isVatPayer, setIsVatPayer] = useState(false);
-  const [vatCode, setVatCode] = useState('');
   const [address, setAddress] = useState('');
   const [iban, setIban] = useState('');
   const [bankName, setBankName] = useState('');
@@ -31,8 +29,6 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
     if (seller) {
       setName(seller.name);
       setCode(seller.code);
-      setIsVatPayer(seller.isVatPayer);
-      setVatCode(seller.vatCode || '');
       setAddress(seller.address);
       setIban(seller.iban);
       setBankName(seller.bankName);
@@ -41,8 +37,6 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
     } else {
       setName('');
       setCode('');
-      setIsVatPayer(false);
-      setVatCode('');
       setAddress('');
       setIban('LT');
       setBankName('Swedbank');
@@ -59,7 +53,7 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
       return;
     }
     if (!code.trim()) {
-      toast.error('Klaida', 'Pardavėjo asmens / įmonės kodas yra privalomas');
+      toast.error('Klaida', 'Pardavėjo asmens / IV pažymos kodas yra privalomas');
       return;
     }
     if (!address.trim()) {
@@ -73,22 +67,12 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
       return;
     }
 
-    if (isVatPayer && vatCode.trim()) {
-      const vatCheck = validateVatCodeLt(vatCode);
-      if (!vatCheck.isValid) {
-        toast.error('Klaida', vatCheck.message || 'Neteisingas PVM kodas');
-        return;
-      }
-    }
-
     try {
       setIsSaving(true);
       await saveSeller({
         id: seller?.id || null,
         name: name.trim(),
         code: code.trim(),
-        isVatPayer,
-        vatCode: isVatPayer ? vatCode.trim() : null,
         address: address.trim(),
         iban: iban.trim().replace(/\s+/g, ''),
         bankName: bankName.trim(),
@@ -122,36 +106,18 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Vardenis Pavardenis arba UAB Įmonė"
+              placeholder="Vardenis Pavardenis arba individuali veikla"
               required
             />
           </div>
 
-          <div className="space-y-1">
-            <label className="text-xs font-semibold">Asmens kodas / IV pažymos nr. / Įm. kodas *</label>
+          <div className="space-y-1 col-span-2">
+            <label className="text-xs font-semibold">Asmens kodas / IV pažymos nr. *</label>
             <Input
               value={code}
               onChange={(e) => setCode(e.target.value)}
               placeholder="Pvz.: 123456 arba 39001010000"
               required
-            />
-          </div>
-
-          <div className="space-y-1">
-            <div className="flex items-center justify-between h-5">
-              <label className="text-xs font-semibold">PVM mokėtojas</label>
-              <input
-                type="checkbox"
-                checked={isVatPayer}
-                onChange={(e) => setIsVatPayer(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-input text-primary focus:ring-primary cursor-pointer"
-              />
-            </div>
-            <Input
-              value={vatCode}
-              onChange={(e) => setVatCode(e.target.value)}
-              placeholder="LT123456789"
-              disabled={!isVatPayer}
             />
           </div>
 

@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "sdl-mcp": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "sdl-mcp"
+      ],
+      "env": {
+        "SDL_CONFIG": "/Users/deivis/.config/sdl-mcp/sdlmcp.config.json"
+      }
+    }
+  }
+}

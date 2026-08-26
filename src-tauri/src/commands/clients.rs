@@ -3,7 +3,6 @@ use crate::db::repositories::client_repo::{
 };
 use crate::domain::client::{validate_client_address, validate_client_name};
 use crate::domain::contracts::{Client, SaveClientRequest};
-use crate::domain::seller::validate_vat_code_lt;
 use crate::error::AppError;
 use crate::AppState;
 use tauri::State;
@@ -30,11 +29,6 @@ pub fn save_client_cmd(
 ) -> Result<Client, AppError> {
     validate_client_name(&req.name)?;
     validate_client_address(&req.address)?;
-    if let Some(ref vat) = req.vat_code {
-        if !vat.trim().is_empty() {
-            validate_vat_code_lt(vat)?;
-        }
-    }
 
     let conn = state.conn.lock().unwrap();
     save_client(&conn, &req)

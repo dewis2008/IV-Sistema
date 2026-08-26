@@ -155,10 +155,7 @@ export function InvoiceDetailModal({
               <div className="font-bold text-foreground text-sm">
                 {invoiceDetail.seller?.name || '-'}
               </div>
-              <div className="text-muted-foreground">Kodas: {invoiceDetail.seller?.code || '-'}</div>
-              {invoiceDetail.seller?.vatCode && (
-                <div className="text-muted-foreground">PVM: {invoiceDetail.seller.vatCode}</div>
-              )}
+              <div className="text-muted-foreground">Kodas / IV pažyma: {invoiceDetail.seller?.code || '-'}</div>
               <div className="text-muted-foreground">{invoiceDetail.seller?.address}</div>
               <div className="font-mono pt-1 text-foreground font-semibold">
                 IBAN: {invoiceDetail.seller?.iban} ({invoiceDetail.seller?.bankName})
@@ -175,9 +172,6 @@ export function InvoiceDetailModal({
               </div>
               {invoiceDetail.client?.code && (
                 <div className="text-muted-foreground">Kodas: {invoiceDetail.client.code}</div>
-              )}
-              {invoiceDetail.client?.vatCode && (
-                <div className="text-muted-foreground">PVM: {invoiceDetail.client.vatCode}</div>
               )}
               <div className="text-muted-foreground">{invoiceDetail.client?.address}</div>
               {invoiceDetail.client?.email && (
@@ -211,12 +205,10 @@ export function InvoiceDetailModal({
                   <tr>
                     <th className="p-2 text-left w-6">#</th>
                     <th className="p-2 text-left">Pavadinimas</th>
-                    <th className="p-2 text-left w-16">Vnt.</th>
-                    <th className="p-2 text-right w-20">Kiekis</th>
-                    <th className="p-2 text-right w-24">Kaina be PVM</th>
-                    <th className="p-2 text-center w-16">PVM %</th>
-                    <th className="p-2 text-right w-24">PVM suma</th>
-                    <th className="p-2 text-right w-24">Suma</th>
+                    <th className="p-2 text-left w-20">Vnt.</th>
+                    <th className="p-2 text-right w-24">Kiekis</th>
+                    <th className="p-2 text-right w-28">Kaina</th>
+                    <th className="p-2 text-right w-28">Suma</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -227,8 +219,6 @@ export function InvoiceDetailModal({
                       <td className="p-2 text-muted-foreground">{it.unit}</td>
                       <td className="p-2 text-right font-mono">{formatQuantity(it.quantityMicros)}</td>
                       <td className="p-2 text-right font-mono">{formatMoneyEur(it.unitPriceCents)}</td>
-                      <td className="p-2 text-center font-mono">{it.taxRateBasisPoints / 100}%</td>
-                      <td className="p-2 text-right font-mono">{formatMoneyEur(it.taxCents)}</td>
                       <td className="p-2 text-right font-mono font-semibold">{formatMoneyEur(it.totalCents)}</td>
                     </tr>
                   ))}
@@ -256,15 +246,7 @@ export function InvoiceDetailModal({
             </div>
 
             <div className="rounded-lg border bg-card p-3 space-y-1.5 text-xs font-medium">
-              <div className="flex justify-between text-muted-foreground">
-                <span>Suma be PVM:</span>
-                <span className="font-mono text-foreground">{formatMoneyEur(inv.subtotalCents)}</span>
-              </div>
-              <div className="flex justify-between text-muted-foreground">
-                <span>PVM suma:</span>
-                <span className="font-mono text-foreground">{formatMoneyEur(inv.taxCents)}</span>
-              </div>
-              <div className="flex justify-between text-sm font-bold pt-1.5 border-t border-border">
+              <div className="flex justify-between text-sm font-bold">
                 <span>Bendra suma:</span>
                 <span className="font-mono text-primary text-base">{formatMoneyEur(inv.totalCents)}</span>
               </div>

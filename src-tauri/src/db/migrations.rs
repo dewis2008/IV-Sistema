@@ -34,6 +34,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0005_fix_issued_triggers",
         sql: include_str!("../../migrations/0005_fix_issued_triggers.sql"),
     },
+    Migration {
+        version: 6,
+        name: "0006_remove_vat",
+        sql: include_str!("../../migrations/0006_remove_vat.sql"),
+    },
 ];
 
 fn compute_checksum(sql: &str) -> String {
@@ -68,8 +73,8 @@ pub fn run_migrations(conn: &mut Connection) -> Result<(), AppError> {
         if let Some((stored_checksum,)) = existing {
             if stored_checksum != checksum {
                 return Err(AppError::Conflict(format!(
-                    "Migracijos {} kontrolinė suma nesutampa su pritaikyta versija!",
-                    migration.name
+                    "Migracijos {} kontrolinė suma nesutampa su pritaikyta versija! Išsaugota: {}, Nauja: {}",
+                    migration.name, stored_checksum, checksum
                 )));
             }
             continue;
@@ -112,7 +117,7 @@ mod tests {
         run_migrations(&mut conn).unwrap();
 
         let ver = get_current_schema_version(&conn).unwrap();
-        assert_eq!(ver, 5);
+        assert_eq!(ver, 6);
 
         // Pakartotinis paleidimas yra idempotentinis
         assert!(run_migrations(&mut conn).is_ok());
@@ -125,8 +130,8 @@ mod tests {
 
         // Sukuriame pardavėją ir pirkėją
         conn.execute(
-            "INSERT INTO seller_profiles (id, name, code, is_vat_payer, address, email, phone, iban, bank_name, is_active)
-             VALUES ('seller-1', 'Pardavėjas', '123456789', 0, 'Adresas 1', 'seller@test.lt', '+37060000000', 'LT123', 'Bankas', 1)",
+            "INSERT INTO seller_profiles (id, name, code, address, email, phone, iban, bank_name, is_active)
+             VALUES ('seller-1', 'Pardavėjas', '123456789', 'Adresas 1', 'seller@test.lt', '+37060000000', 'LT123', 'Bankas', 1)",
             [],
         ).unwrap();
 
@@ -144,8 +149,8 @@ mod tests {
         ).unwrap();
 
         conn.execute(
-            "INSERT INTO invoice_items (id, invoice_id, position, description, quantity_micros, unit_price_cents, tax_rate_basis_points)
-             VALUES ('item-draft', 'inv-draft', 1, 'Prekė', 1000000, 1000, 0)",
+            "INSERT INTO invoice_items (id, invoice_id, position, description, quantity_micros, unit_price_cents)
+             VALUES ('item-draft', 'inv-draft', 1, 'Prekė', 1000000, 1000)",
             [],
         ).unwrap();
 
@@ -161,8 +166,8 @@ mod tests {
         ).unwrap();
 
         conn.execute(
-            "INSERT INTO invoice_items (id, invoice_id, position, description, quantity_micros, unit_price_cents, tax_rate_basis_points)
-             VALUES ('item-issued', 'inv-issued', 1, 'Paslauga', 1000000, 5000, 2100)",
+            "INSERT INTO invoice_items (id, invoice_id, position, description, quantity_micros, unit_price_cents)
+             VALUES ('item-issued', 'inv-issued', 1, 'Paslauga', 1000000, 5000)",
             [],
         ).unwrap();
 

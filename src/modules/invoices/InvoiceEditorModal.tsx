@@ -33,8 +33,6 @@ interface EditableItem {
   unit: string;
   quantityStr: string;
   unitPriceStr: string;
-  taxRateBp: number;
-  taxProfileId?: string;
 }
 
 export function InvoiceEditorModal({
@@ -44,7 +42,7 @@ export function InvoiceEditorModal({
   onSaved,
 }: InvoiceEditorModalProps) {
   const toast = useToast();
-  const { activeSeller, series, taxProfiles } = useSeller();
+  const { activeSeller, series } = useSeller();
 
   const [clients, setClients] = useState<Client[]>([]);
   const [clientId, setClientId] = useState('');
@@ -55,16 +53,12 @@ export function InvoiceEditorModal({
   const [notes, setNotes] = useState('');
   const [paymentTerms, setPaymentTerms] = useState('Pavedimu');
 
-  const defaultTaxProfile = taxProfiles.find((tp) => tp.isDefault) || taxProfiles[0];
-
   const [items, setItems] = useState<EditableItem[]>([
     {
       description: '',
       unit: 'vnt.',
       quantityStr: '1',
       unitPriceStr: '0,00',
-      taxRateBp: defaultTaxProfile ? defaultTaxProfile.rateBasisPoints : activeSeller?.isVatPayer ? 2100 : 0,
-      taxProfileId: defaultTaxProfile?.id,
     },
   ]);
 
@@ -111,8 +105,6 @@ export function InvoiceEditorModal({
             unit: it.unit,
             quantityStr: formatQuantity(it.quantityMicros),
             unitPriceStr: (it.unitPriceCents / 100).toFixed(2).replace('.', ','),
-            taxRateBp: it.taxRateBasisPoints,
-            taxProfileId: it.taxProfileId || undefined,
           }))
         );
       }
@@ -122,19 +114,16 @@ export function InvoiceEditorModal({
       setDueDate(addDaysToDate(getTodayDateString(), 14));
       setNotes('');
       setPaymentTerms('Pavedimu');
-      const defTp = taxProfiles.find((tp) => tp.isDefault) || taxProfiles[0];
       setItems([
         {
           description: '',
           unit: 'vnt.',
           quantityStr: '1',
           unitPriceStr: '0,00',
-          taxRateBp: defTp ? defTp.rateBasisPoints : activeSeller?.isVatPayer ? 2100 : 0,
-          taxProfileId: defTp?.id,
         },
       ]);
     }
-  }, [invoiceDetail, isOpen, activeSeller, taxProfiles]);
+  }, [invoiceDetail, isOpen, activeSeller]);
 
   // Realaus laiko eilučių ir sumų skaičiavimas
   const calculatedItems = items.map((it) => {
@@ -148,13 +137,12 @@ export function InvoiceEditorModal({
       priceCents = parseMoneyCents(it.unitPriceStr);
     } catch (_) {}
 
-    return calculateLine(qtyMicros, priceCents, it.taxRateBp);
+    return calculateLine(qtyMicros, priceCents);
   });
 
   const totals = calculateDocumentTotals(calculatedItems);
 
   const handleAddItem = () => {
-    const defaultTaxProfile = taxProfiles.find((tp) => tp.isDefault) || taxProfiles[0];
     setItems((prev) => [
       ...prev,
       {
@@ -162,8 +150,6 @@ export function InvoiceEditorModal({
         unit: 'vnt.',
         quantityStr: '1',
         unitPriceStr: '0,00',
-        taxRateBp: defaultTaxProfile ? defaultTaxProfile.rateBasisPoints : activeSeller?.isVatPayer ? 2100 : 0,
-        taxProfileId: defaultTaxProfile?.id,
       },
     ]);
   };
@@ -196,8 +182,6 @@ export function InvoiceEditorModal({
         unit: it.unit.trim() || 'vnt.',
         quantityMicros: calc.quantityMicros,
         unitPriceCents: calc.unitPriceCents,
-        taxRateBasisPoints: calc.taxRateBasisPoints,
-        taxProfileId: it.taxProfileId || null,
       };
     });
 
@@ -234,7 +218,6 @@ export function InvoiceEditorModal({
   };
 
   const handleOpenIssueModal = async () => {
-    // Pirmiausia išsaugome juodraštį
     const saved = await handleSaveDraft(true);
     if (saved) {
       setSavedDraftForIssue(saved);
@@ -342,11 +325,10 @@ export function InvoiceEditorModal({
                   <tr>
                     <th className="p-2 text-left w-6">#</th>
                     <th className="p-2 text-left">Aprašymas *</th>
-                    <th className="p-2 text-left w-20">Mato vnt.</th>
-                    <th className="p-2 text-right w-24">Kiekis</th>
-                    <th className="p-2 text-right w-28">Kaina be PVM (€)</th>
-                    {activeSeller?.isVatPayer && <th className="p-2 text-center w-24">PVM %</th>}
-                    <th className="p-2 text-right w-28">Suma (€)</th>
+                    <th className="p-2 text-left w-24">Mato vnt.</th>
+                    <th className="p-2 text-right w-28">Kiekis</th>
+                    <th className="p-2 text-right w-32">Kaina (€)</th>
+                    <th className="p-2 text-right w-32">Suma (€)</th>
                     <th className="p-2 text-center w-10"></th>
                   </tr>
                 </thead>
@@ -360,7 +342,7 @@ export function InvoiceEditorModal({
                           <Input
                             value={item.description}
                             onChange={(e) => updateItem(idx, 'description', e.target.value)}
-                            placeholder="Suteiktos paslaugos pavadinimas"
+                            placeholder="Suteiktos paslaugos ar prekės pavadinimas"
                             className="h-7"
                           />
                         </td>
@@ -388,27 +370,6 @@ export function InvoiceEditorModal({
                             className="h-7 text-right font-mono"
                           />
                         </td>
-                        {activeSeller?.isVatPayer && (
-                          <td className="p-2">
-                            <Select
-                              value={item.taxProfileId || taxProfiles.find((tp) => tp.rateBasisPoints === item.taxRateBp)?.id || ''}
-                              onChange={(e) => {
-                                const selectedTp = taxProfiles.find((tp) => tp.id === e.target.value);
-                                if (selectedTp) {
-                                  updateItem(idx, 'taxRateBp', selectedTp.rateBasisPoints);
-                                  updateItem(idx, 'taxProfileId', selectedTp.id);
-                                }
-                              }}
-                              className="h-7 text-center"
-                            >
-                              {taxProfiles.map((tp) => (
-                                <option key={tp.id} value={tp.id}>
-                                  {tp.name} ({tp.rateBasisPoints / 100}%)
-                                </option>
-                              ))}
-                            </Select>
-                          </td>
-                        )}
                         <td className="p-2 text-right font-mono font-semibold">
                           {formatMoneyEur(calc.totalCents)}
                         </td>
@@ -433,28 +394,18 @@ export function InvoiceEditorModal({
           {/* Apatinis blokas: Pastabos kairėje, Sumos dešinėje */}
           <div className="grid grid-cols-2 gap-4 items-start pt-2">
             <div className="space-y-1">
-              <label className="text-xs font-semibold">Pastabos / Teisinė nuoroda</label>
+              <label className="text-xs font-semibold">Pastabos</label>
               <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Pvz.: PVM neapmokestinama pagal PVMĮ nuostatas..."
+                placeholder="Papildoma informacija apie sąskaitą..."
                 rows={3}
               />
             </div>
 
             {/* Sumų suvestinės kortelė */}
             <div className="rounded-lg border bg-muted/40 p-3 space-y-1.5 text-xs font-medium">
-              <div className="flex justify-between text-muted-foreground">
-                <span>Suma be PVM:</span>
-                <span className="font-mono text-foreground">{formatMoneyEur(totals.subtotalCents)}</span>
-              </div>
-              {activeSeller?.isVatPayer && (
-                <div className="flex justify-between text-muted-foreground">
-                  <span>PVM suma:</span>
-                  <span className="font-mono text-foreground">{formatMoneyEur(totals.taxCents)}</span>
-                </div>
-              )}
-              <div className="flex justify-between text-sm font-bold pt-1.5 border-t border-border">
+              <div className="flex justify-between text-sm font-bold pt-1">
                 <span>BENDRA MOKĖTINA SUMA:</span>
                 <span className="font-mono text-primary text-base">
                   {formatMoneyEur(totals.totalCents)}

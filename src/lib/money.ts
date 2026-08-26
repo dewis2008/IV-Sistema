@@ -1,23 +1,19 @@
 export const MICROS_PER_UNIT = 1_000_000n;
-export const BPS_100_PERCENT = 10_000n;
 
 export interface LineCalc {
   quantityMicros: number;
   unitPriceCents: number;
-  taxRateBasisPoints: number;
   subtotalCents: number;
-  taxCents: number;
   totalCents: number;
 }
 
 export interface DocTotals {
   subtotalCents: number;
-  taxCents: number;
   totalCents: number;
 }
 
 /**
- * Apskaičiuoja eilutės sumą be PVM su half-up apvalinimu iki cento
+ * Apskaičiuoja eilutės sumą su half-up apvalinimu iki cento
  */
 export function calculateLineSubtotal(
   quantityMicros: number | bigint,
@@ -36,67 +32,38 @@ export function calculateLineSubtotal(
 }
 
 /**
- * Apskaičiuoja eilutės PVM sumą su half-up apvalinimu iki cento
- */
-export function calculateLineTax(
-  subtotalCents: number | bigint,
-  taxRateBasisPoints: number | bigint
-): number {
-  const sub = BigInt(subtotalCents);
-  const rate = BigInt(taxRateBasisPoints);
-
-  if (rate === 0n || sub === 0n) {
-    return 0;
-  }
-
-  const product = sub * rate;
-  const half = BPS_100_PERCENT / 2n;
-
-  const rounded = product >= 0n
-    ? (product + half) / BPS_100_PERCENT
-    : (product - half) / BPS_100_PERCENT;
-
-  return Number(rounded);
-}
-
-/**
- * Apskaičiuoja visus vienos eilutės dydžius
+ * Apskaičiuoja visus vienos eilutės dydžius (be PVM)
  */
 export function calculateLine(
   quantityMicros: number,
-  unitPriceCents: number,
-  taxRateBasisPoints: number
+  unitPriceCents: number
 ): LineCalc {
   const subtotalCents = calculateLineSubtotal(quantityMicros, unitPriceCents);
-  const taxCents = calculateLineTax(subtotalCents, taxRateBasisPoints);
-  const totalCents = subtotalCents + taxCents;
 
   return {
     quantityMicros,
     unitPriceCents,
-    taxRateBasisPoints,
     subtotalCents,
-    taxCents,
-    totalCents,
+    totalCents: subtotalCents,
   };
 }
 
 /**
  * Apskaičiuoja dokumento sumas sumuojant eilutes
  */
-export function calculateDocumentTotals(lines: { subtotalCents: number; taxCents: number }[]): DocTotals {
-  let subtotalCents = 0;
-  let taxCents = 0;
+export function calculateDocumentTotals(
+  lines: { totalCents?: number; subtotalCents?: number }[]
+): DocTotals {
+  let totalCents = 0;
 
   for (const line of lines) {
-    subtotalCents += line.subtotalCents;
-    taxCents += line.taxCents;
+    const val = line.totalCents ?? line.subtotalCents ?? 0;
+    totalCents += val;
   }
 
   return {
-    subtotalCents,
-    taxCents,
-    totalCents: subtotalCents + taxCents,
+    subtotalCents: totalCents,
+    totalCents,
   };
 }
 

@@ -31,7 +31,6 @@ interface EditableCreditItem {
   unit: string;
   quantityStr: string;
   unitPriceStr: string;
-  taxRateBp: number;
 }
 
 export function CreditNoteModal({
@@ -41,7 +40,7 @@ export function CreditNoteModal({
   onSaved,
 }: CreditNoteModalProps) {
   const toast = useToast();
-  const { series, refreshTaxAndSeries } = useSeller();
+  const { series, refreshSeries } = useSeller();
   const [isSaving, setIsSaving] = useState(false);
 
   const [seriesId, setSeriesId] = useState('');
@@ -67,7 +66,6 @@ export function CreditNoteModal({
           unit: it.unit,
           quantityStr: formatQuantity(it.quantityMicros),
           unitPriceStr: (it.unitPriceCents / 100).toFixed(2).replace('.', ','),
-          taxRateBp: it.taxRateBasisPoints,
         }))
       );
     }
@@ -85,7 +83,7 @@ export function CreditNoteModal({
       priceCents = parseMoneyCents(it.unitPriceStr);
     } catch (_) {}
 
-    return calculateLine(qtyMicros, priceCents, it.taxRateBp);
+    return calculateLine(qtyMicros, priceCents);
   });
 
   const totals = calculateDocumentTotals(calculatedItems);
@@ -118,8 +116,6 @@ export function CreditNoteModal({
         unit: it.unit.trim() || 'vnt.',
         quantityMicros: calc.quantityMicros,
         unitPriceCents: calc.unitPriceCents,
-        taxRateBasisPoints: calc.taxRateBasisPoints,
-        taxProfileId: null,
       };
     });
 
@@ -137,7 +133,7 @@ export function CreditNoteModal({
         'Kreditinė sąskaita išrašyta',
         `Priskirtas numeris: ${creditDetail.invoice.fullNumber}`
       );
-      await refreshTaxAndSeries();
+      await refreshSeries();
       onSaved(creditDetail);
       onClose();
     } catch (err: any) {
@@ -209,10 +205,10 @@ export function CreditNoteModal({
                 <tr>
                   <th className="p-2 text-left w-6">#</th>
                   <th className="p-2 text-left">Aprašymas</th>
-                  <th className="p-2 text-left w-16">Vnt.</th>
-                  <th className="p-2 text-right w-24">Kiekis</th>
-                  <th className="p-2 text-right w-28">Kaina be PVM</th>
-                  <th className="p-2 text-right w-28">Kredituojama suma</th>
+                  <th className="p-2 text-left w-20">Vnt.</th>
+                  <th className="p-2 text-right w-28">Kiekis</th>
+                  <th className="p-2 text-right w-32">Kaina</th>
+                  <th className="p-2 text-right w-32">Kredituojama suma</th>
                 </tr>
               </thead>
               <tbody className="divide-y">

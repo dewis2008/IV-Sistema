@@ -23,7 +23,6 @@ use commands::reports::{get_dashboard_summary_cmd, get_report_summary_cmd};
 use commands::sellers::{get_seller_cmd, get_sellers_cmd, save_seller_cmd};
 use commands::series::{get_series_cmd, save_series_cmd};
 use commands::settings::{get_app_storage_info_cmd, get_setting_cmd, set_setting_cmd};
-use commands::tax_profiles::{get_tax_profiles_cmd, save_tax_profile_cmd};
 
 use db::connection::{open_connection, run_integrity_check};
 use db::migrations::run_migrations;
@@ -83,8 +82,6 @@ pub fn run() {
             get_client_cmd,
             save_client_cmd,
             archive_client_cmd,
-            get_tax_profiles_cmd,
-            save_tax_profile_cmd,
             get_series_cmd,
             save_series_cmd,
             get_invoices_cmd,

@@ -12,14 +12,15 @@ import {
 import { ReportSummary } from '@/bindings/api';
 import { getReportSummary } from '@/lib/ipc';
 import { useSeller } from '@/app/providers';
-import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card';
+import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { formatMoneyEur } from '@/lib/money';
+import { calculateIvTaxes } from '@/lib/taxes';
 import { getCurrentYearRange, getCurrentMonthRange } from '@/lib/date';
 import { useToast } from '@/components/ui/toast';
-import { BarChart3, PieChart, Users, Clock } from 'lucide-react';
+import { BarChart3, Calculator, Users, Clock, Wallet } from 'lucide-react';
 
 export function ReportsPage() {
   const toast = useToast();
@@ -50,6 +51,14 @@ export function ReportsPage() {
     'Surinkta (€)': m.collectedCents / 100,
   }));
 
+  // Apskaičiuojame pasirinkto laikotarpio bendrą apyvartą
+  const periodTotalRevenueCents = (summary?.monthlyBreakdown || []).reduce(
+    (acc, cur) => acc + cur.totalCents,
+    0
+  );
+
+  const periodTaxes = calculateIvTaxes(periodTotalRevenueCents);
+
   const setMonthFilter = () => {
     const range = getCurrentMonthRange();
     setDateFrom(range.dateFrom);
@@ -69,7 +78,7 @@ export function ReportsPage() {
         <div>
           <h1 className="text-lg font-bold tracking-tight">Finansinės Ataskaitos</h1>
           <p className="text-xs text-muted-foreground">
-            Pajamų dinamika, PVM suvestinė ir gautinų sumų senėjimo analizė
+            Pajamų dinamika, 2026 m. IV mokesčių apskaita ir gautinų sumų senėjimo analizė
           </p>
         </div>
 
@@ -140,47 +149,130 @@ export function ReportsPage() {
       </Card>
 
       <div className="grid grid-cols-2 gap-4">
-        {/* PVM ataskaita pagal tarifus */}
+        {/* Mokesčių ir pajamų į rankas ataskaita */}
         <Card>
-          <CardHeader className="p-4 pb-2 border-b">
-            <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
-              <PieChart className="h-4 w-4 text-primary" />
-              PVM suvestinė pagal tarifus
-            </CardTitle>
+          <CardHeader className="p-4 pb-2 border-b flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+                <Calculator className="h-4 w-4 text-primary" />
+                Mokesčių ir pajamų į rankas ataskaita (2026 m.)
+              </CardTitle>
+              <CardDescription className="text-[11px] mt-0.5">
+                Laikotarpio ({dateFrom} &rarr; {dateTo}) mokesčių išklotinė
+              </CardDescription>
+            </div>
+            <Badge variant="outline" className="font-mono text-xs">
+              {periodTaxes.formatted.effectiveTaxRate}
+            </Badge>
           </CardHeader>
           <CardContent className="p-0">
-            {summary?.vatBreakdown && summary.vatBreakdown.length > 0 ? (
-              <table className="w-full text-xs">
-                <thead className="bg-muted/40 border-b">
-                  <tr>
-                    <th className="p-2.5 text-left">PVM tarifas</th>
-                    <th className="p-2.5 text-right">Suma be PVM</th>
-                    <th className="p-2.5 text-right">PVM suma</th>
-                    <th className="p-2.5 text-right">Bendra suma</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y font-mono">
-                  {summary.vatBreakdown.map((v, idx) => (
-                    <tr key={idx} className="hover:bg-muted/20">
-                      <td className="p-2.5 font-semibold">
-                        <Badge variant="outline">{v.rateBasisPoints / 100}%</Badge>
-                      </td>
-                      <td className="p-2.5 text-right">{formatMoneyEur(v.netAmountCents)}</td>
-                      <td className="p-2.5 text-right text-muted-foreground">
-                        {formatMoneyEur(v.taxAmountCents)}
-                      </td>
-                      <td className="p-2.5 text-right font-bold">
-                        {formatMoneyEur(v.grossAmountCents)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <div className="p-6 text-center text-xs text-muted-foreground">
-                PVM duomenų pasirinktame intervale nėra.
-              </div>
-            )}
+            <table className="w-full text-xs">
+              <thead className="bg-muted/40 border-b">
+                <tr>
+                  <th className="p-2.5 text-left">Eilutė</th>
+                  <th className="p-2.5 text-center">Tarifas / Pastaba</th>
+                  <th className="p-2.5 text-right">Suma (€)</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y font-mono">
+                <tr className="hover:bg-muted/20">
+                  <td className="p-2.5 font-sans font-medium text-foreground">
+                    Laikotarpio pajamos (Bruto)
+                  </td>
+                  <td className="p-2.5 text-center text-muted-foreground font-sans">
+                    100%
+                  </td>
+                  <td className="p-2.5 text-right font-bold text-foreground">
+                    {periodTaxes.formatted.grossRevenue}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20 text-muted-foreground">
+                  <td className="p-2.5 font-sans">
+                    Leidžiami atskaitymai (-30%)
+                  </td>
+                  <td className="p-2.5 text-center font-sans">
+                    30% be kvitų
+                  </td>
+                  <td className="p-2.5 text-right">
+                    -{periodTaxes.formatted.deductions}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20 bg-muted/10">
+                  <td className="p-2.5 font-sans font-medium text-foreground">
+                    Apmokestinamasis IV pelnas
+                  </td>
+                  <td className="p-2.5 text-center text-muted-foreground font-sans">
+                    70% pajamų
+                  </td>
+                  <td className="p-2.5 text-right font-semibold text-foreground">
+                    {periodTaxes.formatted.taxableProfit}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20">
+                  <td className="p-2.5 font-sans">
+                    VSD mokestis
+                  </td>
+                  <td className="p-2.5 text-center text-muted-foreground font-sans">
+                    12.52% (nuo 90% pelno)
+                  </td>
+                  <td className="p-2.5 text-right text-destructive font-medium">
+                    {periodTaxes.formatted.vsd}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20">
+                  <td className="p-2.5 font-sans">
+                    PSD mokestis
+                  </td>
+                  <td className="p-2.5 text-center text-muted-foreground font-sans">
+                    6.98% (nuo 90% pelno)
+                  </td>
+                  <td className="p-2.5 text-right text-destructive font-medium">
+                    {periodTaxes.formatted.psd}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20">
+                  <td className="p-2.5 font-sans">
+                    GPM mokestis
+                  </td>
+                  <td className="p-2.5 text-center text-muted-foreground font-sans">
+                    15% (kreditas: {periodTaxes.formatted.gpmCredit})
+                  </td>
+                  <td className="p-2.5 text-right text-destructive font-medium">
+                    {periodTaxes.formatted.gpm}
+                  </td>
+                </tr>
+
+                <tr className="hover:bg-muted/20 bg-destructive/5 font-semibold text-destructive">
+                  <td className="p-2.5 font-sans">
+                    Visi mokesčiai (VSD+PSD+GPM)
+                  </td>
+                  <td className="p-2.5 text-center font-sans text-xs">
+                    Sodra + VMI
+                  </td>
+                  <td className="p-2.5 text-right font-bold">
+                    {periodTaxes.formatted.totalTaxes}
+                  </td>
+                </tr>
+
+                <tr className="bg-emerald-500/10 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 font-bold">
+                  <td className="p-2.5 font-sans flex items-center gap-1.5">
+                    <Wallet className="h-3.5 w-3.5" />
+                    Lieka į rankas (Neto)
+                  </td>
+                  <td className="p-2.5 text-center font-sans text-xs">
+                    Pajamos - Mokesčiai
+                  </td>
+                  <td className="p-2.5 text-right text-emerald-600 dark:text-emerald-400 font-bold">
+                    {periodTaxes.formatted.netIncome}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </CardContent>
         </Card>
 

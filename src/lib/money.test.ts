@@ -6,6 +6,8 @@ import {
   formatQuantity,
   parseMoneyCents,
   parseQuantityMicros,
+  parseTimeQuantityMicros,
+  formatTimeQuantity,
   amountInWordsLt,
 } from './money';
 
@@ -56,6 +58,21 @@ describe('Money arithmetic matching IV domain', () => {
     expect(() => parseQuantityMicros('1,1234567')).toThrow('Kiekis gali turėti ne daugiau kaip 6 skaitmenis po kablelio');
     expect(() => parseMoneyCents('12abc')).toThrow('Neteisingas sumos skaičius');
     expect(() => parseQuantityMicros('1,2abc')).toThrow('Neteisinga trupmeninė dalis');
+  });
+
+  it('parses and formats time quantities in HH:MM', () => {
+    // 10 val. 44 min. × 20 €/val. = 214,67 €
+    const duration = parseTimeQuantityMicros('10:44');
+    expect(duration).toBe(10_733_333);
+    expect(calculateLine(duration, 2000).totalCents).toBe(21467);
+    expect(formatTimeQuantity(duration)).toBe('10:44');
+    expect(formatTimeQuantity(parseTimeQuantityMicros('12:00'))).toBe('12:00');
+  });
+
+  it('rejects ambiguous time quantities', () => {
+    expect(() => parseTimeQuantityMicros('12.5')).toThrow('Laiką įveskite formatu HH:MM');
+    expect(() => parseTimeQuantityMicros('12:5')).toThrow('Laiką įveskite formatu HH:MM');
+    expect(() => parseTimeQuantityMicros('12:60')).toThrow('Minutės negali viršyti 59');
   });
 
   it('converts amounts to Lithuanian words', () => {

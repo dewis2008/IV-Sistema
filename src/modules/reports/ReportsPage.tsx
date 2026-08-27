@@ -30,6 +30,7 @@ export function ReportsPage() {
   const [dateFrom, setDateFrom] = useState(defaultRange.dateFrom);
   const [dateTo, setDateTo] = useState(defaultRange.dateTo);
   const [summary, setSummary] = useState<ReportSummary | null>(null);
+  const [otherProgressiveIncomeCents, setOtherProgressiveIncomeCents] = useState<number | undefined>();
 
   const loadReports = async () => {
     try {
@@ -53,8 +54,22 @@ export function ReportsPage() {
 
   const taxYearTaxes = calculateIvTaxes(
     summary?.taxYearRevenueCents || 0,
-    activeSeller?.isHealthInsured ?? true
+    {
+      ...(activeSeller?.taxProfile ?? {
+        minimumPsdMonths: activeSeller?.isHealthInsured ? 0 : 12,
+        pensionAccumulation3Percent: false,
+        vsdExempt: false,
+      }),
+      otherProgressiveIncomeCents,
+    }
   );
+  const taxProfile = activeSeller?.taxProfile;
+  const vsdRateLabel = taxProfile?.vsdExempt
+    ? 'Netaikoma (pirmųjų metų lengvata)'
+    : `${taxProfile?.pensionAccumulation3Percent ? '15.52' : '12.52'}% (nuo 90% pelno)`;
+  const incomeRecognitionLabel = activeSeller?.incomeRecognition === 'accrual'
+    ? 'kaupimo principą pagal paslaugos datą'
+    : 'pinigų principą pagal mokėjimo datą';
 
   const setMonthFilter = () => {
     const range = getCurrentMonthRange();
@@ -155,7 +170,7 @@ export function ReportsPage() {
                 Mokesčių ir pajamų į rankas ataskaita (2026 m.)
               </CardTitle>
               <CardDescription className="text-[11px] mt-0.5">
-                Skaičiuojama nuo visų 2026 m. pajamų; pasirinktas laikotarpis taikomas tik pajamų grafikui ir „Top klientų“ ataskaitai
+                Skaičiuojama nuo visų 2026 m. pajamų, taikant {incomeRecognitionLabel}; pasirinktas laikotarpis taikomas tik pajamų grafikui ir „Top klientų“ ataskaitai.
               </CardDescription>
             </div>
             <Badge variant="outline" className="font-mono text-xs">
@@ -163,6 +178,30 @@ export function ReportsPage() {
             </Badge>
           </CardHeader>
           <CardContent className="p-0">
+            {taxYearTaxes.taxableProfitCents > 42_500_00 && (
+              <div className="bg-muted/10 p-3 border-b flex flex-wrap items-center gap-2 text-xs">
+                <label htmlFor="report-other-progressive-income" className="font-semibold text-muted-foreground">
+                  Kitos metinės progresinės pajamos (€):
+                </label>
+                <Input
+                  id="report-other-progressive-income"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={otherProgressiveIncomeCents === undefined ? '' : otherProgressiveIncomeCents / 100}
+                  onChange={(e) => setOtherProgressiveIncomeCents(
+                    Number.isFinite(e.target.valueAsNumber)
+                      ? Math.max(0, Math.round(e.target.valueAsNumber * 100))
+                      : undefined
+                  )}
+                  aria-describedby="report-other-progressive-income-help"
+                  className="h-7 w-32 text-right text-[11px]"
+                />
+                <span id="report-other-progressive-income-help" className="text-muted-foreground">
+                  Nežinote? Palikite tuščią — GPM bus rodomas kaip N/A.
+                </span>
+              </div>
+            )}
             <table className="w-full text-xs">
               <thead className="bg-muted/40 border-b">
                 <tr>
@@ -177,7 +216,7 @@ export function ReportsPage() {
                     2026 m. pajamos (Bruto)
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    100%
+                    {incomeRecognitionLabel}
                   </td>
                   <td className="p-2.5 text-right font-bold text-foreground">
                     {taxYearTaxes.formatted.grossRevenue}
@@ -213,7 +252,7 @@ export function ReportsPage() {
                     VSD mokestis
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    12.52% (nuo 90% pelno)
+                    {vsdRateLabel}
                   </td>
                   <td className="p-2.5 text-right text-destructive font-medium">
                     {taxYearTaxes.formatted.vsd}
@@ -237,12 +276,22 @@ export function ReportsPage() {
                     GPM mokestis
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    20 % bazinis tarifas − pajamų mokesčio kreditas ({taxYearTaxes.formatted.gpmCredit})
+                    {taxYearTaxes.taxableProfitCents > 42_500_00
+                      ? '20 / 25 / 32 % nuo bendros metinės pajamų bazės'
+                      : `20 % bazinis tarifas − pajamų mokesčio kreditas (${taxYearTaxes.formatted.gpmCredit})`}
                   </td>
                   <td className="p-2.5 text-right text-destructive font-medium">
                     {taxYearTaxes.formatted.gpm}
                   </td>
                 </tr>
+
+                {taxYearTaxes.totalTaxesCents === null && (
+                  <tr className="bg-amber-500/10">
+                    <td colSpan={3} className="p-2.5 font-sans text-center text-xs text-amber-700 dark:text-amber-400">
+                      * Tiksliam GPM reikia kitų metinių progresinių pajamų sumos.
+                    </td>
+                  </tr>
+                )}
 
                 <tr className="hover:bg-muted/20 bg-destructive/5 font-semibold text-destructive">
                   <td className="p-2.5 font-sans">

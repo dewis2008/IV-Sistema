@@ -2,6 +2,24 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TaxProfile {
+    pub minimum_psd_months: i64,
+    pub pension_accumulation_3_percent: bool,
+    pub vsd_exempt: bool,
+}
+
+impl Default for TaxProfile {
+    fn default() -> Self {
+        Self {
+            minimum_psd_months: 0,
+            pension_accumulation_3_percent: false,
+            vsd_exempt: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SellerProfile {
     pub id: String,
     pub name: String,
@@ -14,6 +32,9 @@ pub struct SellerProfile {
     pub logo_data_url: Option<String>,
     pub default_hourly_rate_cents: Option<i64>,
     pub is_health_insured: bool,
+    pub income_recognition: String, // "cash" | "accrual"
+    #[serde(default)]
+    pub tax_profile: TaxProfile,
     pub is_active: bool,
     pub created_at: String,
     pub updated_at: String,
@@ -33,7 +54,15 @@ pub struct SaveSellerProfileRequest {
     pub logo_data_url: Option<String>,
     pub default_hourly_rate_cents: Option<i64>,
     pub is_health_insured: bool,
+    #[serde(default = "default_income_recognition")]
+    pub income_recognition: String,
+    #[serde(default)]
+    pub tax_profile: Option<TaxProfile>,
     pub is_active: bool,
+}
+
+fn default_income_recognition() -> String {
+    "cash".into()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

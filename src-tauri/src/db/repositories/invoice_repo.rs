@@ -131,7 +131,7 @@ pub fn list_invoices(
                    CASE
                        WHEN kind = 'credit_note' THEN 'credited'
                        WHEN status = 'draft' THEN 'unpaid'
-                       WHEN (paid_cents + credited_cents >= total_cents AND total_cents > 0)
+                       WHEN (paid_cents + credited_cents >= total_cents)
                            THEN CASE WHEN credited_cents > 0 AND paid_cents = 0 THEN 'credited' ELSE 'paid' END
                        WHEN due_date < ?{today_idx} THEN 'overdue'
                        WHEN (paid_cents + credited_cents > 0) THEN 'partial'

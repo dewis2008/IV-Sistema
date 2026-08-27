@@ -30,7 +30,7 @@ pub fn derive_payment_status(
 
     let settled_cents = paid_cents + credited_cents;
 
-    if settled_cents >= total_cents && total_cents > 0 {
+    if settled_cents >= total_cents {
         return if credited_cents > 0 && paid_cents == 0 {
             "credited".to_string()
         } else {
@@ -79,6 +79,9 @@ mod tests {
 
         // Pilnai padengta kreditine neturi likti nei neapmokėta, nei pradelsta.
         assert_eq!(derive_payment_status("invoice", 1000, 0, 1000, "2026-08-20", today), "credited");
+
+        // Nulinės vertės sąskaita neturi būti nei neapmokėta, nei pradelsta.
+        assert_eq!(derive_payment_status("invoice", 0, 0, 0, "2026-08-20", today), "paid");
 
         // Kreditinė sąskaita
         assert_eq!(derive_payment_status("credit_note", -500, 0, 0, "2026-08-20", today), "credited");

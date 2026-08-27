@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { SellerProfile } from '@/bindings/api';
+import { Select } from '@/components/ui/select';
+import { SellerProfile, TaxProfile } from '@/bindings/api';
 import { saveSeller } from '@/lib/ipc';
 import { useToast } from '@/components/ui/toast';
 import { validateIbanLt } from '@/lib/validation';
@@ -26,6 +27,12 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
   const [phone, setPhone] = useState('');
   const [defaultHourlyRateStr, setDefaultHourlyRateStr] = useState('');
   const [isHealthInsured, setIsHealthInsured] = useState(true);
+  const [incomeRecognition, setIncomeRecognition] = useState<'cash' | 'accrual'>('cash');
+  const [taxProfile, setTaxProfile] = useState<TaxProfile>({
+    minimumPsdMonths: 0,
+    pensionAccumulation3Percent: false,
+    vsdExempt: false,
+  });
 
   useEffect(() => {
     if (seller) {
@@ -38,6 +45,12 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
       setPhone(seller.phone);
       setDefaultHourlyRateStr(seller.defaultHourlyRateCents ? (seller.defaultHourlyRateCents / 100).toFixed(2).replace('.', ',') : '');
       setIsHealthInsured(seller.isHealthInsured ?? true);
+      setIncomeRecognition(seller.incomeRecognition ?? 'cash');
+      setTaxProfile(seller.taxProfile ?? {
+        minimumPsdMonths: seller.isHealthInsured ? 0 : 12,
+        pensionAccumulation3Percent: false,
+        vsdExempt: false,
+      });
     } else {
       setName('');
       setCode('');
@@ -48,6 +61,8 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
       setPhone('');
       setDefaultHourlyRateStr('');
       setIsHealthInsured(true);
+      setIncomeRecognition('cash');
+      setTaxProfile({ minimumPsdMonths: 0, pensionAccumulation3Percent: false, vsdExempt: false });
     }
   }, [seller, isOpen]);
 
@@ -97,6 +112,8 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
         logoDataUrl: null,
         defaultHourlyRateCents: parsedHourlyRateCents,
         isHealthInsured,
+        incomeRecognition,
+        taxProfile,
         isActive: true,
       });
 
@@ -211,6 +228,57 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
                 Jei ne, skaičiuojant mokesčius bus taikomas minimalus mėnesinis PSD mokestis.
               </span>
             </label>
+          </div>
+
+          <div className="space-y-2 col-span-2 rounded-md border border-border p-3">
+            <p className="text-xs font-semibold">Individualios veiklos mokesčių nustatymai</p>
+            <div className="flex flex-wrap items-center gap-4 text-sm">
+              <label className="flex items-center gap-2">
+                <span>Nedraustų mėnesių sk. (min. PSD):</span>
+                <Input
+                  type="number"
+                  min="0"
+                  max="12"
+                  value={taxProfile.minimumPsdMonths}
+                  onChange={(e) => setTaxProfile({
+                    ...taxProfile,
+                    minimumPsdMonths: Math.min(12, Math.max(0, Number(e.target.value) || 0)),
+                  })}
+                  className="h-8 w-16 text-center"
+                />
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={taxProfile.pensionAccumulation3Percent}
+                  onChange={(e) => setTaxProfile({ ...taxProfile, pensionAccumulation3Percent: e.target.checked })}
+                />
+                Papildomai kaupiu pensijai (3 %)
+              </label>
+              <label className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={taxProfile.vsdExempt}
+                  onChange={(e) => setTaxProfile({ ...taxProfile, vsdExempt: e.target.checked })}
+                />
+                VSD pirmųjų metų lengvata
+              </label>
+            </div>
+          </div>
+
+          <div className="space-y-1 col-span-2">
+            <label htmlFor="incomeRecognition" className="text-xs font-semibold">Pajamų pripažinimo principas mokesčiams</label>
+            <Select
+              id="incomeRecognition"
+              value={incomeRecognition}
+              onChange={(e) => setIncomeRecognition(e.target.value as 'cash' | 'accrual')}
+            >
+              <option value="cash">Pinigų principas — pagal realiai gautus mokėjimus</option>
+              <option value="accrual">Kaupimo principas — pagal paslaugos suteikimo datą</option>
+            </Select>
+            <p className="text-[10px] text-muted-foreground">
+              Pasirinkimas naudojamas 2026 m. IV mokesčių bazei; prieš keisdami pasitarkite su buhalteriu.
+            </p>
           </div>
         </div>
 

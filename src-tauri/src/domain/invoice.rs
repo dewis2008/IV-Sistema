@@ -75,12 +75,19 @@ pub fn validate_for_issue(
         return Err(AppError::Validation("Apmokėjimo terminas yra privalomas".into()));
     }
 
-    for date_str in [issue_date, service_date, due_date] {
-        if NaiveDate::parse_from_str(date_str.trim(), "%Y-%m-%d").is_err() {
-            return Err(AppError::Validation(
-                "Neteisingas datos formatas (privaloma YYYY-MM-DD)".into(),
-            ));
-        }
+    let parse_date = |date_str: &str| {
+        NaiveDate::parse_from_str(date_str.trim(), "%Y-%m-%d").map_err(|_| {
+            AppError::Validation("Neteisingas datos formatas (privaloma YYYY-MM-DD)".into())
+        })
+    };
+    let issue_date = parse_date(issue_date)?;
+    let _service_date = parse_date(service_date)?;
+    let due_date = parse_date(due_date)?;
+
+    if due_date < issue_date {
+        return Err(AppError::Validation(
+            "Apmokėjimo terminas negali būti ankstesnis už išrašymo datą".into(),
+        ));
     }
 
     Ok(())
@@ -142,6 +149,7 @@ fn hash_optional_field(hasher: &mut Sha256, value: Option<&str>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::contracts::TaxProfile;
 
     fn sample_seller() -> SellerProfile {
         SellerProfile {
@@ -159,6 +167,8 @@ mod tests {
             updated_at: "2026-08-26T00:00:00Z".into(),
             default_hourly_rate_cents: None,
             is_health_insured: true,
+            income_recognition: "cash".into(),
+            tax_profile: TaxProfile::default(),
         }
     }
 
@@ -229,6 +239,16 @@ mod tests {
             "2026-09-09",
         );
         assert!(matches!(res_invalid_date, Err(AppError::Validation(msg)) if msg.contains("Neteisingas datos formatas")));
+
+        let res_due_before_issue = validate_for_issue(
+            &seller,
+            &client,
+            &items,
+            "2026-08-26",
+            "2026-08-26",
+            "2026-08-25",
+        );
+        assert!(matches!(res_due_before_issue, Err(AppError::Validation(msg)) if msg.contains("Apmokėjimo terminas negali būti ankstesnis")));
     }
 
     #[test]

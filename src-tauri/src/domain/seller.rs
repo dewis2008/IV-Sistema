@@ -1,4 +1,5 @@
 use crate::error::AppError;
+use crate::domain::contracts::TaxProfile;
 
 pub fn validate_iban_lt(iban: &str) -> Result<(), AppError> {
     let clean: String = iban.chars().filter(|c| !c.is_whitespace()).collect();
@@ -22,6 +23,25 @@ pub fn validate_iban_lt(iban: &str) -> Result<(), AppError> {
     Ok(())
 }
 
+pub fn validate_income_recognition(income_recognition: &str) -> Result<(), AppError> {
+    if matches!(income_recognition, "cash" | "accrual") {
+        Ok(())
+    } else {
+        Err(AppError::Validation(
+            "Pajamų pripažinimo principas turi būti 'cash' arba 'accrual'".into(),
+        ))
+    }
+}
+
+pub fn validate_tax_profile(tax_profile: &TaxProfile) -> Result<(), AppError> {
+    if !(0..=12).contains(&tax_profile.minimum_psd_months) {
+        return Err(AppError::Validation(
+            "Nedraustų mėnesių skaičius turi būti nuo 0 iki 12".into(),
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -33,5 +53,17 @@ mod tests {
         assert!(validate_iban_lt("LV123456789012345678").is_err());
         assert!(validate_iban_lt("LT1234").is_err());
     }
-}
 
+    #[test]
+    fn test_income_recognition_validation() {
+        assert!(validate_income_recognition("cash").is_ok());
+        assert!(validate_income_recognition("accrual").is_ok());
+        assert!(validate_income_recognition("issued").is_err());
+    }
+
+    #[test]
+    fn test_tax_profile_validation() {
+        assert!(validate_tax_profile(&TaxProfile::default()).is_ok());
+        assert!(validate_tax_profile(&TaxProfile { minimum_psd_months: 13, ..TaxProfile::default() }).is_err());
+    }
+}

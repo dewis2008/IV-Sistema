@@ -46,7 +46,9 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
     expect(atLimit.gpmCents).toBe(8_500_00);
 
     // 60 714.30 € revenue -> 42 500.01 € profit and no credit remains.
-    const aboveLimit = calculateIvTaxes(60_714_30);
+    const aboveLimit = calculateIvTaxes(60_714_30, {
+      otherProgressiveIncomeCents: 0,
+    });
     expect(aboveLimit.taxableProfitCents).toBe(42_500_01);
     expect(aboveLimit.gpmCreditCents).toBe(0);
     expect(aboveLimit.gpmCents).toBe(8_500_00);
@@ -54,7 +56,9 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
 
   it('calculates Tier 3 (> 42 500 € profit) GPM accurately (progressive)', () => {
     // 100 000 € revenue -> 70 000 € profit (> 42 500 €)
-    const res = calculateIvTaxes(100_000_00);
+    const res = calculateIvTaxes(100_000_00, {
+      otherProgressiveIncomeCents: 0,
+    });
     expect(res.taxableProfitCents).toBe(70_000_00);
     // Since 70,000 <= 83,237.40, rate is 20% flat.
     // 70_000 * 0.20 = 14_000
@@ -88,15 +92,23 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
 
   it('switches progressive GPM rates exactly at 36 and 60 VDU', () => {
     // The revenue values below yield the stated profit exactly after 30% expenses.
-    const at36Vdu = calculateIvTaxes(118_910_57);
-    const above36Vdu = calculateIvTaxes(118_912_00);
+    const at36Vdu = calculateIvTaxes(118_910_57, {
+      otherProgressiveIncomeCents: 0,
+    });
+    const above36Vdu = calculateIvTaxes(118_912_00, {
+      otherProgressiveIncomeCents: 0,
+    });
     expect(at36Vdu.taxableProfitCents).toBe(83_237_40);
     expect(at36Vdu.gpmCents).toBe(16_647_48);
     expect(above36Vdu.taxableProfitCents).toBe(83_238_40);
     expect(above36Vdu.gpmCents).toBe(16_647_73); // additional 1 € at 25%
 
-    const at60Vdu = calculateIvTaxes(198_184_28);
-    const above60Vdu = calculateIvTaxes(198_185_71);
+    const at60Vdu = calculateIvTaxes(198_184_28, {
+      otherProgressiveIncomeCents: 0,
+    });
+    const above60Vdu = calculateIvTaxes(198_185_71, {
+      otherProgressiveIncomeCents: 0,
+    });
     expect(at60Vdu.taxableProfitCents).toBe(138_729_00);
     expect(at60Vdu.gpmCents).toBe(30_520_38);
     expect(above60Vdu.taxableProfitCents).toBe(138_730_00);
@@ -116,10 +128,16 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
     expect(aboveCap.psdCents).toBe(atCap.psdCents);
   });
 
-  it('marks GPM as indeterminate when other progressive income must be included', () => {
+  it('includes other progressive income when calculating the IV marginal GPM', () => {
     const res = calculateIvTaxes(100_000_00, {
-      hasOtherProgressiveIncome: true,
+      otherProgressiveIncomeCents: 20_000_00,
     });
+
+    expect(res.gpmCents).toBe(14_338_13);
+  });
+
+  it('marks GPM as indeterminate when other progressive income is unknown', () => {
+    const res = calculateIvTaxes(100_000_00);
 
     expect(res.gpmCents).toBeNull();
     expect(res.totalTaxesCents).toBeNull();

@@ -9,6 +9,37 @@ use rusqlite::{params, Connection, Row};
 
 const TAX_YEAR: i32 = 2026;
 
+fn get_tax_year_income_cents(
+    conn: &Connection,
+    seller_id: Option<&str>,
+) -> Result<i64, AppError> {
+    let tax_year_start = format!("{TAX_YEAR}-01-01");
+    let tax_year_end = format!("{TAX_YEAR}-12-31");
+    let seller_clause = seller_id.is_some().then_some("AND i.seller_profile_id = ?3").unwrap_or("");
+    let sql = format!(
+        "SELECT COALESCE(SUM(income_cents), 0) FROM (
+             SELECT p.amount_cents AS income_cents
+             FROM payments p
+             JOIN invoices i ON i.id = p.invoice_id
+             JOIN seller_profiles s ON s.id = i.seller_profile_id
+             WHERE i.status = 'issued' AND s.income_recognition = 'cash'
+               AND p.payment_date >= ?1 AND p.payment_date <= ?2 {seller_clause}
+             UNION ALL
+             SELECT i.total_cents AS income_cents
+             FROM invoices i
+             JOIN seller_profiles s ON s.id = i.seller_profile_id
+             WHERE i.status = 'issued' AND s.income_recognition = 'accrual'
+               AND i.service_date >= ?1 AND i.service_date <= ?2 {seller_clause}
+         )"
+    );
+
+    if let Some(sid) = seller_id {
+        Ok(conn.query_row(&sql, params![tax_year_start, tax_year_end, sid], |row| row.get(0))?)
+    } else {
+        Ok(conn.query_row(&sql, params![tax_year_start, tax_year_end], |row| row.get(0))?)
+    }
+}
+
 fn map_invoice_row(row: &Row, today: NaiveDate) -> Result<Invoice, rusqlite::Error> {
     let kind: String = row.get(4)?;
     let total_cents: i64 = row.get(13)?;
@@ -65,9 +96,9 @@ pub fn get_dashboard_summary(
     let now = Local::now();
     let today = now.date_naive();
     let current_month_prefix = format!("{:04}-{:02}", now.year(), now.month());
-    let tax_year_prefix = format!("{TAX_YEAR}-");
+    let clean_seller_id = seller_id.filter(|s| !s.trim().is_empty());
 
-    let (invoices, collected_month_cents) = if let Some(sid) = seller_id.filter(|s| !s.trim().is_empty()) {
+    let (invoices, collected_month_cents) = if let Some(sid) = clean_seller_id {
         let mut stmt = conn.prepare(
             "SELECT i.id, i.seller_profile_id, i.client_id, i.series_id, i.kind, i.status,
                     i.series, i.number, i.full_number, i.issue_date, i.service_date, i.due_date,
@@ -136,7 +167,7 @@ pub fn get_dashboard_summary(
     };
 
     let mut total_revenue_cents: i64 = 0;
-    let mut tax_year_revenue_cents: i64 = 0;
+    let tax_year_revenue_cents = get_tax_year_income_cents(conn, clean_seller_id)?;
     let mut current_month_revenue_cents: i64 = 0;
     let mut outstanding_cents: i64 = 0;
     let mut overdue_cents: i64 = 0;
@@ -144,10 +175,6 @@ pub fn get_dashboard_summary(
 
     for inv in &invoices {
         total_revenue_cents += inv.total_cents;
-
-        if inv.issue_date.starts_with(&tax_year_prefix) {
-            tax_year_revenue_cents += inv.total_cents;
-        }
 
         if inv.issue_date.starts_with(&current_month_prefix) {
             current_month_revenue_cents += inv.total_cents;
@@ -199,26 +226,7 @@ pub fn get_report_summary(
     date_to: &str,
 ) -> Result<ReportSummary, AppError> {
     let clean_seller_id = seller_id.filter(|s| !s.trim().is_empty());
-    let tax_year_start = format!("{TAX_YEAR}-01-01");
-    let tax_year_end = format!("{TAX_YEAR}-12-31");
-
-    let tax_year_revenue_cents = if let Some(sid) = clean_seller_id {
-        conn.query_row(
-            "SELECT COALESCE(SUM(total_cents), 0)
-             FROM invoices
-             WHERE status = 'issued' AND issue_date >= ?1 AND issue_date <= ?2 AND seller_profile_id = ?3",
-            params![tax_year_start, tax_year_end, sid],
-            |row| row.get(0),
-        )?
-    } else {
-        conn.query_row(
-            "SELECT COALESCE(SUM(total_cents), 0)
-             FROM invoices
-             WHERE status = 'issued' AND issue_date >= ?1 AND issue_date <= ?2",
-            params![tax_year_start, tax_year_end],
-            |row| row.get(0),
-        )?
-    };
+    let tax_year_revenue_cents = get_tax_year_income_cents(conn, clean_seller_id)?;
 
     // 1. Mėnesinė pajamų ir surinktų sumų suvestinė
     let (monthly_raw, top_clients) = if let Some(sid) = clean_seller_id {

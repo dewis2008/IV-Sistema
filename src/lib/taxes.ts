@@ -164,7 +164,7 @@ type GpmResult =
 
 function calculateGpm2026(params: {
   taxableProfit: bigint;
-  hasOtherProgressiveIncome: boolean;
+  otherProgressiveIncomeCents?: bigint;
 }): GpmResult {
   const p = params.taxableProfit;
 
@@ -200,7 +200,7 @@ function calculateGpm2026(params: {
     };
   }
 
-  if (params.hasOtherProgressiveIncome) {
+  if (params.otherProgressiveIncomeCents === undefined) {
     return {
       amount: null,
       mode: 'requires-other-income',
@@ -209,8 +209,10 @@ function calculateGpm2026(params: {
     };
   }
 
+  const otherIncome = params.otherProgressiveIncomeCents;
+
   return {
-    amount: progressiveGpm2026(p),
+    amount: progressiveGpm2026(p + otherIncome) - progressiveGpm2026(otherIncome),
     mode: 'progressive',
     exact: true,
     creditAmount: 0n,
@@ -252,7 +254,11 @@ export interface TaxInputOptions {
   pensionAccumulation3Percent?: boolean;
   vsdExempt?: boolean;
   psdFullyExempt?: boolean;
-  hasOtherProgressiveIncome?: boolean;
+  /**
+   * Other annual income that belongs to the 20 / 25 / 32 % GPM base, in cents.
+   * Required when IV taxable profit exceeds €42,500.
+   */
+  otherProgressiveIncomeCents?: number;
 }
 
 export function calculateIvTaxes(
@@ -306,7 +312,9 @@ export function calculateIvTaxes(
   const pensionAccumulation3Percent = opts.pensionAccumulation3Percent ?? false;
   const vsdExempt = opts.vsdExempt ?? false;
   const psdFullyExempt = opts.psdFullyExempt ?? false;
-  const hasOtherProgressiveIncome = opts.hasOtherProgressiveIncome ?? false;
+  const otherProgressiveIncomeCents = opts.otherProgressiveIncomeCents === undefined || !Number.isFinite(opts.otherProgressiveIncomeCents)
+    ? undefined
+    : BigInt(Math.max(0, Math.round(opts.otherProgressiveIncomeCents)));
 
   const expenses = percentBp(grossIncome, 3000n);
   const taxableProfit = grossIncome > expenses ? grossIncome - expenses : 0n;
@@ -326,7 +334,7 @@ export function calculateIvTaxes(
 
   const gpm = calculateGpm2026({
     taxableProfit,
-    hasOtherProgressiveIncome,
+    otherProgressiveIncomeCents,
   });
   
   const twentyPercentGpmBase = percentBp(taxableProfit, 2000n);

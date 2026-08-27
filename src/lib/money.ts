@@ -175,30 +175,19 @@ export function parseQuantityMicros(input: string): number {
 }
 
 /**
- * Paverčia valandų ir minučių kiekį (pvz. "12.55" -> 12 val. 55 min.) į mikrovienetus.
- * Dalį po kablelio traktuoja kaip minutes.
+ * Paverčia laiką HH:MM formatu (pvz. "12:55") į mikrovienetus.
  */
 export function parseTimeQuantityMicros(input: string): number {
-  const cleaned = input.trim().replace(/\s/g, '').replace(',', '.');
+  const cleaned = input.trim().replace(/\s/g, '');
   if (!cleaned) return 0;
 
-  const parts = cleaned.split('.');
-  if (parts.length > 2) throw new Error('Neteisingas laiko formatas');
+  const match = cleaned.match(/^(-?)(\d+):(\d{2})$/);
+  if (!match) throw new Error('Laiką įveskite formatu HH:MM');
 
-  const isNegative = parts[0].startsWith('-');
-  const wholeStr = parts[0].replace('-', '');
-  const hours = wholeStr ? parseInt(wholeStr, 10) : 0;
-  if (isNaN(hours)) throw new Error('Neteisingas valandų kiekis');
-
-  let minutes = 0;
-  if (parts.length === 2) {
-    let mStr = parts[1];
-    if (mStr.length === 1) mStr += '0'; // pvz. "12.5" -> 50 min. (nors vartotojas gal to nenorėtų, bet standartas)
-    else if (mStr.length > 2) mStr = mStr.substring(0, 2);
-    minutes = parseInt(mStr, 10);
-    if (isNaN(minutes)) throw new Error('Neteisingas minučių kiekis');
-    if (minutes > 59) throw new Error('Minutės negali viršyti 59');
-  }
+  const isNegative = match[1] === '-';
+  const hours = parseInt(match[2], 10);
+  const minutes = parseInt(match[3], 10);
+  if (minutes > 59) throw new Error('Minutės negali viršyti 59');
 
   const totalMinutes = hours * 60 + minutes;
   const total = Math.round((totalMinutes * 1_000_000) / 60);
@@ -207,8 +196,7 @@ export function parseTimeQuantityMicros(input: string): number {
 }
 
 /**
- * Formatuoja mikrovienetus atgal į laiko formatą (pvz. "12,55"),
- * kur kablelis atskiria valandas ir minutes.
+ * Formatuoja mikrovienetus atgal į HH:MM laiko formatą (pvz. "12:55").
  */
 export function formatTimeQuantity(quantityMicros: number | bigint): string {
   const q = Number(quantityMicros);
@@ -221,12 +209,8 @@ export function formatTimeQuantity(quantityMicros: number | bigint): string {
 
   const prefix = isNegative ? '-' : '';
   
-  if (minutes === 0) {
-    return `${prefix}${hours}`;
-  }
-  
   const minStr = minutes.toString().padStart(2, '0');
-  return `${prefix}${hours},${minStr}`;
+  return `${prefix}${hours}:${minStr}`;
 }
 
 /**

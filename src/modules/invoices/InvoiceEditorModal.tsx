@@ -132,21 +132,32 @@ export function InvoiceEditorModal({
 
   // Realaus laiko eilučių ir sumų skaičiavimas
   const calculatedItems = items.map((it) => {
-    let qtyMicros = 1000000;
+    let qtyMicros: number | null = null;
+    let quantityError: string | null = null;
     try {
       const isTime = it.unit.toLowerCase().startsWith('val') || it.unit.toLowerCase() === 'h' || it.unit.toLowerCase() === 'h.';
       qtyMicros = isTime ? parseTimeQuantityMicros(it.quantityStr) : parseQuantityMicros(it.quantityStr);
-    } catch (_) {}
+    } catch (error) {
+      quantityError = error instanceof Error ? error.message : 'Neteisingas kiekis';
+    }
 
-    let priceCents = 0;
+    let priceCents: number | null = null;
+    let priceError: string | null = null;
     try {
       priceCents = parseMoneyCents(it.unitPriceStr);
-    } catch (_) {}
+    } catch (error) {
+      priceError = error instanceof Error ? error.message : 'Neteisinga kaina';
+    }
 
-    return calculateLine(qtyMicros, priceCents);
+    return {
+      calc: qtyMicros === null || priceCents === null ? null : calculateLine(qtyMicros, priceCents),
+      quantityError,
+      priceError,
+    };
   });
 
-  const totals = calculateDocumentTotals(calculatedItems);
+  const hasItemErrors = calculatedItems.some((item) => item.quantityError || item.priceError);
+  const totals = calculateDocumentTotals(calculatedItems.flatMap((item) => (item.calc ? [item.calc] : [])));
 
   const handleAddItem = () => {
     setItems((prev) => [
@@ -172,6 +183,20 @@ export function InvoiceEditorModal({
     setItems((prev) => {
       const next = [...prev];
       const currentItem = { ...next[index], [field]: value };
+
+      if (field === 'unit') {
+        const wasTime = next[index].unit.toLowerCase().startsWith('val') || next[index].unit.toLowerCase() === 'h' || next[index].unit.toLowerCase() === 'h.';
+        const isTime = typeof value === 'string' && (value.toLowerCase().startsWith('val') || value.toLowerCase() === 'h' || value.toLowerCase() === 'h.');
+        if (isTime && !wasTime) {
+          try {
+            currentItem.quantityStr = formatTimeQuantity(parseQuantityMicros(currentItem.quantityStr));
+          } catch (_) {}
+        } else if (!isTime && wasTime) {
+          try {
+            currentItem.quantityStr = formatQuantity(parseTimeQuantityMicros(currentItem.quantityStr));
+          } catch (_) {}
+        }
+      }
       
       // Jei keičiamas vienetas į laiko ("val.", "h") ir kaina yra nulinė (arba tuščia), 
       // automatiškai įrašome numatytąjį valandinį įkainį, jei toks nustatytas.
@@ -193,9 +218,11 @@ export function InvoiceEditorModal({
   const buildSaveRequest = () => {
     if (!activeSeller) throw new Error('Nėra aktyvaus pardavėjo');
     if (!clientId) throw new Error('Nepasirinktas pirkėjas');
+    if (hasItemErrors) throw new Error('Pataisykite neteisingus kiekio ir kainos laukus');
 
     const itemInputs: InvoiceItemInput[] = items.map((it, idx) => {
-      const calc = calculatedItems[idx];
+      const calc = calculatedItems[idx].calc;
+      if (!calc) throw new Error('Pataisykite neteisingus kiekio ir kainos laukus');
       return {
         id: it.id || null,
         description: it.description.trim() || 'Paslaugos / Prekės',
@@ -354,7 +381,10 @@ export function InvoiceEditorModal({
                 </thead>
                 <tbody className="divide-y">
                   {items.map((item, idx) => {
-                    const calc = calculatedItems[idx];
+                    const { calc, quantityError, priceError } = calculatedItems[idx];
+                    const isTime = item.unit.toLowerCase().startsWith('val') || item.unit.toLowerCase() === 'h' || item.unit.toLowerCase() === 'h.';
+                    const quantityErrorId = `invoice-item-${idx}-quantity-error`;
+                    const priceErrorId = `invoice-item-${idx}-price-error`;
                     return (
                       <tr key={idx} className="hover:bg-muted/20">
                         <td className="p-2 text-muted-foreground text-center">{idx + 1}</td>
@@ -378,20 +408,27 @@ export function InvoiceEditorModal({
                           <Input
                             value={item.quantityStr}
                             onChange={(e) => updateItem(idx, 'quantityStr', e.target.value)}
-                            placeholder="1"
-                            className="h-7 text-right font-mono"
+                            placeholder={isTime ? '10:44' : '1'}
+                            aria-invalid={Boolean(quantityError)}
+                            aria-describedby={quantityError ? quantityErrorId : undefined}
+                            className="h-7 text-right font-mono aria-[invalid=true]:border-destructive"
                           />
+                          {quantityError && <p id={quantityErrorId} className="mt-1 text-[10px] text-destructive">{quantityError}</p>}
+                          {isTime && !quantityError && <p className="mt-1 text-[10px] text-muted-foreground">Formatas: HH:MM</p>}
                         </td>
                         <td className="p-2">
                           <Input
                             value={item.unitPriceStr}
                             onChange={(e) => updateItem(idx, 'unitPriceStr', e.target.value)}
                             placeholder="0,00"
-                            className="h-7 text-right font-mono"
+                            aria-invalid={Boolean(priceError)}
+                            aria-describedby={priceError ? priceErrorId : undefined}
+                            className="h-7 text-right font-mono aria-[invalid=true]:border-destructive"
                           />
+                          {priceError && <p id={priceErrorId} className="mt-1 text-[10px] text-destructive">{priceError}</p>}
                         </td>
                         <td className="p-2 text-right font-mono font-semibold">
-                          {formatMoneyEur(calc.totalCents)}
+                          {calc ? formatMoneyEur(calc.totalCents) : '—'}
                         </td>
                         <td className="p-2 text-center">
                           <Button
@@ -428,7 +465,7 @@ export function InvoiceEditorModal({
               <div className="flex justify-between text-sm font-bold pt-1">
                 <span>BENDRA MOKĖTINA SUMA:</span>
                 <span className="font-mono text-primary text-base">
-                  {formatMoneyEur(totals.totalCents)}
+                  {hasItemErrors ? '—' : formatMoneyEur(totals.totalCents)}
                 </span>
               </div>
             </div>
@@ -447,7 +484,7 @@ export function InvoiceEditorModal({
               variant="secondary"
               size="sm"
               onClick={() => handleSaveDraft(false)}
-              disabled={isSaving}
+              disabled={isSaving || hasItemErrors}
             >
               {isSaving ? 'Saugoma...' : 'Išsaugoti juodraštį'}
             </Button>
@@ -456,7 +493,7 @@ export function InvoiceEditorModal({
               variant="success"
               size="sm"
               onClick={handleOpenIssueModal}
-              disabled={isSaving || items.length === 0}
+              disabled={isSaving || items.length === 0 || hasItemErrors}
             >
               <CheckCircle className="h-4 w-4 mr-1.5" />
               Išrašyti sąskaitą (Issue)

@@ -127,6 +127,8 @@ fn seed_profiles(conn: &mut Connection) -> Result<(), AppError> {
             logo_data_url: None,
             default_hourly_rate_cents: Some(2500),
             is_health_insured: true,
+            income_recognition: "cash".into(),
+            tax_profile: None,
             is_active: true,
         },
     )?;

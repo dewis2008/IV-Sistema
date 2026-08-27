@@ -40,6 +40,8 @@ fn test_complete_invoice_lifecycle_and_triggers() {
             is_active: true,
             default_hourly_rate_cents: None,
             is_health_insured: true,
+            income_recognition: "cash".into(),
+            tax_profile: None,
         },
     )
     .unwrap();
@@ -74,9 +76,9 @@ fn test_complete_invoice_lifecycle_and_triggers() {
             seller_profile_id: seller.id.clone(),
             client_id: client.id.clone(),
             series_id: Some(series.id.clone()),
-            issue_date: "2026-08-26".into(),
-            service_date: "2026-08-26".into(),
-            due_date: "2000-01-01".into(),
+            issue_date: "2000-01-01".into(),
+            service_date: "2000-01-01".into(),
+            due_date: "2000-01-02".into(),
             notes: Some("Ačiū už bendradarbiavimą".into()),
             payment_terms: Some("Pavedimu".into()),
             items: vec![
@@ -249,7 +251,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
             series_id: Some(credit_series.id.clone()),
             issue_date: "2026-08-26".into(),
             service_date: "2026-08-26".into(),
-            due_date: "2000-01-01".into(),
+            due_date: "2026-09-09".into(),
             notes: None,
             payment_terms: None,
             items: vec![InvoiceItemInput {
@@ -264,6 +266,51 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     .unwrap();
     let bad_issue_res = issue_invoice(&mut conn, &bad_series_draft.invoice.id, &credit_series.id);
     assert!(bad_issue_res.is_err(), "Turėjo nepavykti išrašyti sąskaitos su netinkamo tipo serija");
+
+    // Nulinės vertės sąskaita yra išrašoma ir iškart laikoma apmokėta.
+    let zero_draft = save_draft(
+        &mut conn,
+        &SaveDraftRequest {
+            id: None,
+            seller_profile_id: seller.id.clone(),
+            client_id: client.id.clone(),
+            series_id: Some(series.id.clone()),
+            issue_date: "2026-08-26".into(),
+            service_date: "2026-08-26".into(),
+            due_date: "2026-09-09".into(),
+            notes: None,
+            payment_terms: None,
+            items: vec![InvoiceItemInput {
+                id: None,
+                description: "Nemokama paslauga".into(),
+                unit: "vnt.".into(),
+                quantity_micros: 1_000_000,
+                unit_price_cents: 0,
+            }],
+        },
+    )
+    .unwrap();
+    let zero_issued = issue_invoice(&mut conn, &zero_draft.invoice.id, &series.id).unwrap();
+    assert_eq!(zero_issued.invoice.payment_status, "paid");
+    let paid_list = list_invoices(
+        &conn,
+        &iv_sistema_lib::domain::contracts::InvoiceFilterQuery {
+            seller_profile_id: Some(seller.id.clone()),
+            client_id: None,
+            status: Some("issued".into()),
+            payment_status: Some("paid".into()),
+            kind: None,
+            date_from: None,
+            date_to: None,
+            search: None,
+            sort_by: None,
+            sort_direction: None,
+            page: Some(1),
+            page_size: Some(10),
+        },
+    )
+    .unwrap();
+    assert!(paid_list.invoices.iter().any(|invoice| invoice.id == zero_issued.invoice.id));
 
     // 11. Tikriname snapshot atsparumą: atnaujinus pirkėją, išrašytos sąskaitos get_invoice_detail turi rodyti seną snapshot
     save_client(
@@ -324,10 +371,10 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     let target_pdfs = restore_dir.join("restored_pdfs");
 
     let (restore_res, _new_conn) = restore_backup(&conn, &target_db, &target_pdfs, &backup_file, password).unwrap();
-    assert_eq!(restore_res.restored_invoices, 4);
+    assert_eq!(restore_res.restored_invoices, 5);
     assert_eq!(restore_res.restored_clients, 1);
 
-    // Ankstesnių ir būsimų metų sąskaitos negali patekti į 2026 m. mokesčių bazę.
+    // Pagal pinigų principą vien išrašytos sąskaitos nėra 2026 m. mokesčių bazė.
     conn.execute(
         "INSERT INTO invoices (id, seller_profile_id, client_id, kind, status, issue_date, service_date, due_date, total_cents)
          VALUES ('invoice-2025', ?1, ?2, 'invoice', 'issued', '2025-12-31', '2025-12-31', '2026-01-14', 12500),
@@ -339,11 +386,11 @@ fn test_complete_invoice_lifecycle_and_triggers() {
 
     let dashboard = get_dashboard_summary(&conn, Some(&seller.id)).unwrap();
     assert_eq!(dashboard.total_revenue_cents, 137500);
-    assert_eq!(dashboard.tax_year_revenue_cents, 50000);
+    assert_eq!(dashboard.tax_year_revenue_cents, 0);
 
     // Ataskaitos laikotarpis neturi pakeisti metinės mokesčių bazės.
     let report = get_report_summary(&conn, Some(&seller.id), "2026-08-01", "2026-08-31").unwrap();
-    assert_eq!(report.tax_year_revenue_cents, 50000);
+    assert_eq!(report.tax_year_revenue_cents, 0);
 }
 
 #[test]

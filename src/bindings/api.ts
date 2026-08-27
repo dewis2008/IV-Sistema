@@ -1,5 +1,11 @@
 // Tipizuoti IPC modeliai ir DTOs bendram naudojimui tarp Rust ir React
 
+export interface TaxProfile {
+  minimumPsdMonths: number;
+  pensionAccumulation3Percent: boolean;
+  vsdExempt: boolean;
+}
+
 export interface SellerProfile {
   id: string;
   name: string;
@@ -12,6 +18,8 @@ export interface SellerProfile {
   logoDataUrl?: string | null;
   defaultHourlyRateCents?: number | null;
   isHealthInsured: boolean;
+  incomeRecognition: 'cash' | 'accrual';
+  taxProfile: TaxProfile;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -29,6 +37,8 @@ export interface SaveSellerProfileRequest {
   logoDataUrl?: string | null;
   defaultHourlyRateCents?: number | null;
   isHealthInsured: boolean;
+  incomeRecognition: 'cash' | 'accrual';
+  taxProfile?: TaxProfile;
   isActive: boolean;
 }
 

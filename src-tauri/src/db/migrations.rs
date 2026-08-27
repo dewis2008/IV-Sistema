@@ -59,6 +59,16 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0009_harden_issued_invoice_immutability",
         sql: include_str!("../../migrations/0009_harden_issued_invoice_immutability.sql"),
     },
+    Migration {
+        version: 10,
+        name: "0010_income_recognition",
+        sql: include_str!("../../migrations/0010_income_recognition.sql"),
+    },
+    Migration {
+        version: 11,
+        name: "0011_tax_profile",
+        sql: include_str!("../../migrations/0011_tax_profile.sql"),
+    },
 ];
 
 fn compute_checksum(sql: &str) -> String {
@@ -141,7 +151,7 @@ mod tests {
         run_migrations(&mut conn).unwrap();
 
         let ver = get_current_schema_version(&conn).unwrap();
-        assert_eq!(ver, 9);
+        assert_eq!(ver, 11);
 
         // Pakartotinis paleidimas yra idempotentinis
         assert!(run_migrations(&mut conn).is_ok());

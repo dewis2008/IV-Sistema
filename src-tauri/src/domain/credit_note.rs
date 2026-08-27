@@ -48,7 +48,14 @@ pub fn validate_credit_note_request(
     credit_amount_cents: i64,
     existing_credit_cents: i64,
 ) -> Result<(), AppError> {
-    validate_iso_date(&req.issue_date, "Išrašymo data")?;
+    let issue_date = validate_iso_date(&req.issue_date, "Išrašymo data")?;
+    let original_issue_date =
+        validate_iso_date(&original.issue_date, "Originalios sąskaitos išrašymo data")?;
+    if issue_date < original_issue_date {
+        return Err(AppError::Validation(
+            "Kreditinės sąskaitos išrašymo data negali būti ankstesnė už originalios sąskaitos išrašymo datą".into(),
+        ));
+    }
 
     if req.reason.trim().is_empty() {
         return Err(AppError::Validation(
@@ -151,6 +158,27 @@ mod tests {
     }
 
     #[test]
+    fn test_credit_note_validation_rejects_date_before_original_invoice() {
+        let inv = sample_issued_invoice();
+        let req = CreateCreditNoteRequest {
+            original_invoice_id: inv.id.clone(),
+            series_id: "cred-ser-1".into(),
+            issue_date: "2026-01-01".into(),
+            reason: "Prekių grąžinimas".into(),
+            items: vec![InvoiceItemInput {
+                id: None,
+                description: "Gražinama prekė".into(),
+                unit: "vnt.".into(),
+                quantity_micros: 1_000_000,
+                unit_price_cents: 5000,
+            }],
+        };
+
+        let err = validate_credit_note_request(&req, &inv, -5000, 0).unwrap_err();
+        assert!(err.to_string().contains("negali būti ankstesnė"));
+    }
+
+    #[test]
     fn test_credit_note_validation_empty_items_or_reason() {
         let inv = sample_issued_invoice();
         let req_empty_items = CreateCreditNoteRequest {
@@ -217,4 +245,3 @@ mod tests {
         assert!(validate_credit_note_request(&req, &inv, 0, 0).is_err());
     }
 }
-

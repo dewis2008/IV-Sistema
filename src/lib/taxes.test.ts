@@ -81,6 +81,17 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
     expect(res.psdCents).toBe(965_76);
   });
 
+  it('applies the PSD minimum with zero revenue when uninsured', () => {
+    const res = calculateIvTaxes(0, {
+      isHealthInsured: false,
+      minimumPsdMonths: 12,
+    });
+
+    expect(res.psdCents).toBe(965_76);
+    expect(res.totalTaxesCents).toBe(965_76);
+    expect(res.netIncomeCents).toBe(-965_76);
+  });
+
   it('uses the pension accumulation VSD rate and honours VSD/PSD exemptions', () => {
     const normal = calculateIvTaxes(42_000_00, { psdFullyExempt: true });
     const withPension = calculateIvTaxes(42_000_00, {
@@ -250,11 +261,33 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
     const res = calculateIvTaxes(100_000_00, {
       expenseDeductionMethod: 'actual',
       actualExpensesCents: 40_000_00,
+      otherProgressiveIncomeCents: 0,
     });
 
     expect(res.expenseDeductionMethod).toBe('actual');
     expect(res.grossRevenueCents).toBe(100_000_00);
     expect(res.deductionsCents).toBe(40_000_00);
-    expect(res.taxableProfitCents).toBe(60_000_00);
+    expect(res.sodraProfitCents).toBe(60_000_00);
+    expect(res.sodraBaseCents).toBe(54_000_00);
+    expect(res.vsdCents).toBe(6_760_80);
+    expect(res.psdCents).toBe(3_769_20);
+    expect(res.taxableProfitCents).toBe(49_470_00);
+    expect(res.gpmCents).toBe(9_894_00);
+  });
+
+  it('does not let actual-expense GPM profit fall below zero after the PSD minimum', () => {
+    const res = calculateIvTaxes(100_000_00, {
+      expenseDeductionMethod: 'actual',
+      actualExpensesCents: 99_500_00,
+      isHealthInsured: false,
+      minimumPsdMonths: 12,
+    });
+
+    expect(res.sodraProfitCents).toBe(500_00);
+    expect(res.sodraBaseCents).toBe(450_00);
+    expect(res.vsdCents).toBe(56_34);
+    expect(res.psdCents).toBe(965_76);
+    expect(res.taxableProfitCents).toBe(0);
+    expect(res.gpmCents).toBe(0);
   });
 });

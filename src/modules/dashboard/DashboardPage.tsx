@@ -6,7 +6,7 @@ import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/com
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { formatMoneyEur } from '@/lib/money';
-import { calculateIvTaxes } from '@/lib/taxes';
+import { calculateIvTaxes, getSupportedTaxYears, isTaxYearSupported } from '@/lib/taxes';
 import {
   TrendingUp,
   Clock,
@@ -18,6 +18,7 @@ import {
   ArrowUpRight,
   Calculator,
   Wallet,
+  AlertTriangle,
 } from 'lucide-react';
 import { useToast } from '@/components/ui/toast';
 import { InvoiceDetailModal } from '@/modules/invoices/InvoiceDetailModal';
@@ -68,7 +69,10 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
   };
 
   const totalRevenue = summary?.totalRevenueCents || 0;
+  const currentTaxYear = summary?.taxYear;
+  const taxYearLabel = currentTaxYear === undefined ? '—' : `${currentTaxYear} m.`;
   const taxYearRevenue = summary?.taxYearRevenueCents || 0;
+  const isSupportedTaxYear = currentTaxYear !== undefined && isTaxYearSupported(currentTaxYear);
   const taxProfile = activeSeller?.taxProfile ?? {
     minimumPsdMonths: activeSeller?.isHealthInsured ? 0 : 12,
     pensionAccumulation3Percent: false,
@@ -83,10 +87,13 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
       toast.error('Klaida', err?.message || 'Nepavyko išsaugoti mokesčių nustatymų');
     }
   };
-  const taxBreakdown = calculateIvTaxes(taxYearRevenue, {
-    ...taxProfile,
-    otherProgressiveIncomeCents,
-  });
+  const taxBreakdown = currentTaxYear !== undefined && isSupportedTaxYear
+    ? calculateIvTaxes(taxYearRevenue, {
+        ...taxProfile,
+        taxYear: currentTaxYear,
+        otherProgressiveIncomeCents,
+      })
+    : null;
   const vsdRateLabel = taxProfile.vsdExempt
     ? 'Netaikoma (pirmųjų metų lengvata)'
     : `${taxProfile.pensionAccumulation3Percent ? '15.52' : '12.52'}% nuo 90% pelno`;
@@ -141,12 +148,12 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
               Lieka į rankas (Neto)
             </CardTitle>
             <Badge variant="success" className="text-[10px] px-1.5 py-0">
-              {taxBreakdown.effectiveTaxRatePercent}% mokesčių
+              {taxBreakdown ? `${taxBreakdown.effectiveTaxRatePercent}% mokesčių` : 'N/A'}
             </Badge>
           </CardHeader>
           <CardContent className="p-3.5 pt-0">
             <div className="text-xl font-bold tracking-tight font-mono text-emerald-600 dark:text-emerald-400">
-              {taxBreakdown.formatted.netIncome}
+              {taxBreakdown?.formatted.netIncome ?? 'N/A'}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
               Pajamos atskaičius visus mokesčius
@@ -158,16 +165,18 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2 p-3.5">
             <CardTitle className="text-xs font-medium text-muted-foreground">
-              Numatomi mokesčiai (2026 m.)
+              Numatomi mokesčiai ({taxYearLabel})
             </CardTitle>
             <Calculator className="h-4 w-4 text-amber-500" />
           </CardHeader>
           <CardContent className="p-3.5 pt-0">
             <div className="text-xl font-bold tracking-tight font-mono text-foreground">
-              {taxBreakdown.formatted.totalTaxes}
+              {taxBreakdown?.formatted.totalTaxes ?? 'N/A'}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
-              VSD: {taxBreakdown.formatted.vsd} | PSD: {taxBreakdown.formatted.psd} | GPM: {taxBreakdown.formatted.gpm}
+              {taxBreakdown
+                ? `VSD: ${taxBreakdown.formatted.vsd} | PSD: ${taxBreakdown.formatted.psd} | GPM: ${taxBreakdown.formatted.gpm}`
+                : 'Mokesčių taisyklės šiems metams neparengtos'}
             </p>
           </CardContent>
         </Card>
@@ -201,13 +210,13 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
         </Card>
       </div>
 
-      {/* Prominent "Į rankas" / 2026 m. Mokesčių skaičiuoklės widget */}
+      {/* Prominent "Į rankas" / mokestinių metų mokesčių skaičiuoklės widget */}
       <Card className="border-primary/20 shadow-xs">
         <CardHeader className="p-4 pb-2 border-b flex flex-row items-center justify-between">
           <div>
             <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
               <Calculator className="h-4 w-4 text-primary" />
-              2026 m. Individualios veiklos mokesčių ir pajamų „į rankas“ suvestinė
+              {taxYearLabel} Individualios veiklos mokesčių ir pajamų „į rankas“ suvestinė
             </CardTitle>
             <CardDescription className="text-xs mt-0.5">
               {incomeRecognitionLabel}. Taikoma individualiai veiklai pagal pažymą su 30% prezumpciniais leidžiamais atskaitymais.
@@ -216,11 +225,25 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
           <div className="text-right">
             <span className="text-[11px] text-muted-foreground mr-2">Efektyvus tarifas:</span>
             <Badge variant="outline" className="font-mono font-bold">
-              {taxBreakdown.formatted.effectiveTaxRate}
+              {taxBreakdown?.formatted.effectiveTaxRate ?? 'N/A'}
             </Badge>
           </div>
         </CardHeader>
         <CardContent className="p-0">
+          {currentTaxYear === undefined ? (
+            <div className="p-6 text-center text-xs text-muted-foreground">
+              Įkeliama mokestinių metų informacija…
+            </div>
+          ) : !isSupportedTaxYear ? (
+            <div className="p-6 text-center text-xs space-y-2 text-amber-600 dark:text-amber-400">
+              <AlertTriangle className="h-6 w-6 mx-auto text-amber-500" />
+              <p className="font-semibold">Mokestiniai metai ({currentTaxYear} m.) nepalaikomi</p>
+              <p className="text-muted-foreground text-[11px]">
+                Sistema palaiko {getSupportedTaxYears().join(', ')} metų mokesčių taisykles pagal LR teisės aktus.
+              </p>
+            </div>
+          ) : taxBreakdown && (
+            <>
           <div className="bg-muted/10 p-3 border-b flex items-center gap-4 text-xs overflow-x-auto">
             <div className="flex items-center gap-2 whitespace-nowrap">
               <span className="font-semibold text-muted-foreground">Nedraustų mėnesių sk. (min PSD):</span>
@@ -255,7 +278,7 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
               />
               <span className="text-muted-foreground">VSD pirmųjų metų lengvata</span>
             </label>
-            {taxBreakdown.taxableProfitCents > 42_500_00 && (
+            {taxBreakdown.taxableProfitCents > 42_500_00 && currentTaxYear >= 2026 && (
               <label className="flex items-center gap-1.5 whitespace-nowrap">
                 <span className="font-semibold text-muted-foreground">Kitos metinės progresinės pajamos (€):</span>
                 <input
@@ -352,9 +375,13 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
                     GPM (Gyventojų pajamų mokestis)
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    {taxBreakdown.taxableProfitCents > 42_500_00
-                      ? '20 / 25 / 32 % nuo bendros metinės pajamų bazės'
-                      : `20 % bazinis tarifas − pajamų mokesčio kreditas (${taxBreakdown.formatted.gpmCredit})`}
+                    {currentTaxYear >= 2026
+                      ? (taxBreakdown.taxableProfitCents > 42_500_00
+                          ? '20 / 25 / 32 % nuo bendros metinės pajamų bazės'
+                          : `20 % bazinis tarifas − pajamų mokesčio kreditas (${taxBreakdown.formatted.gpmCredit})`)
+                      : (taxBreakdown.taxableProfitCents > 35_000_00
+                          ? '15 % bazinis tarifas'
+                          : `15 % bazinis tarifas − pajamų mokesčio kreditas (${taxBreakdown.formatted.gpmCredit})`)}
                   </td>
                   <td className="p-2.5 text-right text-destructive font-medium">
                     {taxBreakdown.formatted.gpm}
@@ -399,6 +426,8 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
           <div className="p-2.5 border-t bg-muted/20 text-[10px] text-muted-foreground">
             Pastaba: 30 % prezumpcinių išlaidų atskaitymo būdas taikomas, jei IV pajamos ar jų dalis nėra gaunamos iš darbdavio (GPMĮ 18 str.).
           </div>
+            </>
+          )}
         </CardContent>
       </Card>
 

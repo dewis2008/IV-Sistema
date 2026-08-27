@@ -284,6 +284,7 @@ pub struct InvoiceListResponse {
 #[serde(rename_all = "camelCase")]
 pub struct DashboardSummary {
     pub total_revenue_cents: i64,
+    pub tax_year: i32,
     pub tax_year_revenue_cents: i64,
     pub current_month_revenue_cents: i64,
     pub collected_month_cents: i64,

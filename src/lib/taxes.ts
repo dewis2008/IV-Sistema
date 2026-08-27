@@ -323,6 +323,9 @@ export interface IvTaxBreakdown {
   expenseDeductionMethod: 'flat30' | 'actual';
   grossRevenueCents: number;
   deductionsCents: number;
+  /** Profit after business expenses; used to calculate the Sodra base. */
+  sodraProfitCents: number;
+  /** Profit used for GPM. In actual-expense mode it also deducts VSD and PSD. */
   taxableProfitCents: number;
   sodraBaseCents: number;
   vsdCents: number;
@@ -388,39 +391,6 @@ export function calculateIvTaxes(
   const expenseMethod = opts.expenseDeductionMethod ?? 'flat30';
   const grossIncome = BigInt(Math.max(0, Math.round(revenueCents)));
   
-  if (grossIncome <= 0n) {
-    return {
-      taxYear: rules.year,
-      expenseDeductionMethod: expenseMethod,
-      grossRevenueCents: 0,
-      deductionsCents: 0,
-      taxableProfitCents: 0,
-      sodraBaseCents: 0,
-      vsdCents: 0,
-      psdCents: 0,
-      gpmBaseCents: 0,
-      gpmCreditCents: 0,
-      gpmCents: 0,
-      totalTaxesCents: 0,
-      netIncomeCents: 0,
-      effectiveTaxRatePercent: 0,
-      formatted: {
-        grossRevenue: formatMoneyEur(0),
-        deductions: formatMoneyEur(0),
-        taxableProfit: formatMoneyEur(0),
-        sodraBase: formatMoneyEur(0),
-        vsd: formatMoneyEur(0),
-        psd: formatMoneyEur(0),
-        gpmBase: formatMoneyEur(0),
-        gpmCredit: formatMoneyEur(0),
-        gpm: formatMoneyEur(0),
-        totalTaxes: formatMoneyEur(0),
-        netIncome: formatMoneyEur(0),
-        effectiveTaxRate: '0,00 %',
-      },
-    };
-  }
-
   const isHealthInsured = opts.isHealthInsured ?? true;
   const minimumPsdMonths = opts.minimumPsdMonths ?? (isHealthInsured ? 0 : (legacyMonthsWorked ?? 12));
   const pensionAccumulation3Percent = opts.pensionAccumulation3Percent ?? false;
@@ -433,20 +403,24 @@ export function calculateIvTaxes(
   const expenses = expenseMethod === 'actual'
     ? BigInt(Math.max(0, Math.round(opts.actualExpensesCents ?? 0)))
     : percentBp(grossIncome, 3000n);
-  const taxableProfit = grossIncome > expenses ? grossIncome - expenses : 0n;
-  const sodraBase = calculateSodraBase(taxableProfit, rules);
+  const sodraProfit = grossIncome > expenses ? grossIncome - expenses : 0n;
+  const sodraBase = calculateSodraBase(sodraProfit, rules);
 
   const vsd = calculateVsd({
-    taxableProfit,
+    taxableProfit: sodraProfit,
     pensionAccumulation3Percent,
     vsdExempt,
   }, rules);
 
   const psd = calculatePsd({
-    taxableProfit,
+    taxableProfit: sodraProfit,
     minimumPsdMonths,
     psdFullyExempt,
   }, rules);
+
+  const taxableProfit = expenseMethod === 'actual'
+    ? (sodraProfit > vsd + psd ? sodraProfit - vsd - psd : 0n)
+    : sodraProfit;
 
   const gpm = calculateGpm({
     taxableProfit,
@@ -471,6 +445,7 @@ export function calculateIvTaxes(
     expenseDeductionMethod: expenseMethod,
     grossRevenueCents: Number(grossIncome),
     deductionsCents: Number(expenses),
+    sodraProfitCents: Number(sodraProfit),
     taxableProfitCents: Number(taxableProfit),
     sodraBaseCents: Number(sodraBase),
     vsdCents: Number(vsd),

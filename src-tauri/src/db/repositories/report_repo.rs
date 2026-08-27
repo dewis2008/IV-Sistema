@@ -95,6 +95,7 @@ pub fn get_dashboard_summary(
 ) -> Result<DashboardSummary, AppError> {
     let now = Local::now();
     let today = now.date_naive();
+    let tax_year = now.year();
     let current_month_prefix = format!("{:04}-{:02}", now.year(), now.month());
     let clean_seller_id = seller_id.filter(|s| !s.trim().is_empty());
 
@@ -167,7 +168,7 @@ pub fn get_dashboard_summary(
     };
 
     let mut total_revenue_cents: i64 = 0;
-    let tax_year_revenue_cents = get_tax_year_income_cents(conn, clean_seller_id, now.year())?;
+    let tax_year_revenue_cents = get_tax_year_income_cents(conn, clean_seller_id, tax_year)?;
     let mut current_month_revenue_cents: i64 = 0;
     let mut outstanding_cents: i64 = 0;
     let mut overdue_cents: i64 = 0;
@@ -196,6 +197,7 @@ pub fn get_dashboard_summary(
 
     Ok(DashboardSummary {
         total_revenue_cents,
+        tax_year,
         tax_year_revenue_cents,
         current_month_revenue_cents,
         collected_month_cents,

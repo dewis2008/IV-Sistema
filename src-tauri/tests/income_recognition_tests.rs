@@ -1,18 +1,21 @@
 use iv_sistema_lib::db::connection::open_in_memory;
 use iv_sistema_lib::db::migrations::run_migrations;
 use iv_sistema_lib::db::repositories::client_repo::save_client;
-use iv_sistema_lib::db::repositories::invoice_repo::{create_credit_note, issue_invoice, save_draft};
-use iv_sistema_lib::db::repositories::payment_repo::record_payment;
+use iv_sistema_lib::db::repositories::invoice_repo::{
+    create_credit_note, get_invoice_detail, issue_invoice, save_draft,
+};
+use iv_sistema_lib::db::repositories::payment_repo::{record_payment, reverse_payment};
 use iv_sistema_lib::db::repositories::report_repo::{
     get_dashboard_summary, get_report_summary, get_tax_year_income_cents,
 };
 use iv_sistema_lib::db::repositories::seller_repo::save_seller;
 use iv_sistema_lib::db::repositories::series_repo::list_series;
 use iv_sistema_lib::domain::contracts::{
-    CreateCreditNoteRequest, InvoiceItemInput, RecordPaymentRequest, SaveClientRequest,
-    SaveDraftRequest, SaveSellerProfileRequest,
+    CreateCreditNoteRequest, InvoiceItemInput, RecordPaymentRequest, ReversePaymentRequest,
+    SaveClientRequest, SaveDraftRequest, SaveSellerProfileRequest,
 };
 use iv_sistema_lib::error::AppError;
+use chrono::{Datelike, Local};
 
 #[test]
 fn tax_income_uses_payment_date_for_cash_and_service_date_for_accrual() {
@@ -44,6 +47,7 @@ fn tax_income_uses_payment_date_for_cash_and_service_date_for_accrual() {
     let cash_dashboard = get_dashboard_summary(&conn, Some("seller")).unwrap();
     let cash_report = get_report_summary(&conn, Some("seller"), "2026-01-01", "2026-12-31").unwrap();
     assert_eq!(cash_dashboard.tax_year_revenue_cents, 0);
+    assert_eq!(cash_dashboard.tax_year, Local::now().year());
     assert_eq!(cash_report.tax_year_revenue_cents, 0);
 
     conn.execute("UPDATE seller_profiles SET income_recognition = 'accrual' WHERE id = 'seller'", []).unwrap();
@@ -196,7 +200,7 @@ fn test_cash_principle_credit_note_and_refund_scenario() {
     assert_eq!(issued.invoice.total_cents, 100_000);
 
     // 2. Registruojame 1000 € mokėjimą 2026-02-01
-    record_payment(
+    let original_payment = record_payment(
         &mut conn,
         &RecordPaymentRequest {
             invoice_id: issued.invoice.id.clone(),
@@ -251,6 +255,24 @@ fn test_cash_principle_credit_note_and_refund_scenario() {
     )
     .unwrap();
     assert_eq!(refund_payment.amount_cents, -20_000);
+
+    // Dalinis refundas negali leisti reversuoti visą originalų mokėjimą ir paversti balanso neigiamu.
+    let reversal_err = reverse_payment(
+        &mut conn,
+        &ReversePaymentRequest {
+            payment_id: original_payment.id,
+            reason: "Mokėjimas buvo iš dalies grąžintas".into(),
+        },
+    )
+    .unwrap_err();
+    assert!(matches!(reversal_err, AppError::Validation(_)));
+    assert_eq!(
+        get_invoice_detail(&conn, &issued.invoice.id)
+            .unwrap()
+            .invoice
+            .paid_cents,
+        80_000
+    );
 
     // 5. Patikriname, kad 2026 m. pinigų principo mokestinės pajamos tapo 800 € (80 000 ct)
     assert_eq!(
@@ -428,4 +450,3 @@ fn test_cash_principle_cross_year_refund() {
     let report_2027 = get_report_summary(&conn, Some(&seller.id), "2027-01-01", "2027-12-31").unwrap();
     assert_eq!(report_2027.tax_year_revenue_cents, -20_000);
 }
-

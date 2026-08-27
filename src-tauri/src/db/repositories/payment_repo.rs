@@ -169,6 +169,9 @@ pub fn reverse_payment(
         return Err(AppError::Conflict("Šis mokėjimas jau yra atšauktas".into()));
     }
 
+    let invoice = get_invoice_by_id(conn, &invoice_id)?;
+    validate_payment(-orig_amount, 0, invoice.paid_cents)?;
+
     let reversal_id = Uuid::new_v4().to_string();
     let reversal_amount = -orig_amount;
     let today_str = chrono::Local::now().format("%Y-%m-%d").to_string();

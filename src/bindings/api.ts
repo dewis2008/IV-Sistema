@@ -227,6 +227,7 @@ export interface InvoiceListResponse {
 
 export interface DashboardSummary {
   totalRevenueCents: number;
+  taxYear: number;
   taxYearRevenueCents: number;
   currentMonthRevenueCents: number;
   collectedMonthCents: number;

@@ -297,4 +297,18 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     let (restore_res, _new_conn) = restore_backup(&conn, &target_db, &target_pdfs, &backup_file, password).unwrap();
     assert_eq!(restore_res.restored_invoices, 3);
     assert_eq!(restore_res.restored_clients, 1);
+
+    // Ankstesnių ir būsimų metų sąskaitos negali patekti į 2026 m. mokesčių bazę.
+    conn.execute(
+        "INSERT INTO invoices (id, seller_profile_id, client_id, kind, status, issue_date, service_date, due_date, total_cents)
+         VALUES ('invoice-2025', ?1, ?2, 'invoice', 'issued', '2025-12-31', '2025-12-31', '2026-01-14', 12500),
+                ('invoice-2026', ?1, ?2, 'invoice', 'issued', '2026-12-31', '2026-12-31', '2027-01-14', 50000),
+                ('invoice-2027', ?1, ?2, 'invoice', 'issued', '2027-01-01', '2027-01-01', '2027-01-15', 75000)",
+        [&seller.id, &client.id],
+    )
+    .unwrap();
+
+    let dashboard = get_dashboard_summary(&conn, Some(&seller.id)).unwrap();
+    assert_eq!(dashboard.total_revenue_cents, 137500);
+    assert_eq!(dashboard.tax_year_revenue_cents, 50000);
 }

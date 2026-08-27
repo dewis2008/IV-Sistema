@@ -81,7 +81,8 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
   };
 
   const totalRevenue = summary?.totalRevenueCents || 0;
-  const taxBreakdown = calculateIvTaxes(totalRevenue, {
+  const taxYearRevenue = summary?.taxYearRevenueCents || 0;
+  const taxBreakdown = calculateIvTaxes(taxYearRevenue, {
     isHealthInsured: activeSeller?.isHealthInsured ?? true,
     minimumPsdMonths: taxOptions.minimumPsdMonths,
     pensionAccumulation3Percent: taxOptions.pensionAccumulation3Percent,

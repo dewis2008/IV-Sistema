@@ -7,6 +7,8 @@ use crate::error::AppError;
 use chrono::{Datelike, Local, NaiveDate};
 use rusqlite::{params, Connection, Row};
 
+const TAX_YEAR: i32 = 2026;
+
 fn map_invoice_row(row: &Row, today: NaiveDate) -> Result<Invoice, rusqlite::Error> {
     let kind: String = row.get(4)?;
     let total_cents: i64 = row.get(13)?;
@@ -63,6 +65,7 @@ pub fn get_dashboard_summary(
     let now = Local::now();
     let today = now.date_naive();
     let current_month_prefix = format!("{:04}-{:02}", now.year(), now.month());
+    let tax_year_prefix = format!("{TAX_YEAR}-");
 
     let (invoices, collected_month_cents) = if let Some(sid) = seller_id.filter(|s| !s.trim().is_empty()) {
         let mut stmt = conn.prepare(
@@ -133,6 +136,7 @@ pub fn get_dashboard_summary(
     };
 
     let mut total_revenue_cents: i64 = 0;
+    let mut tax_year_revenue_cents: i64 = 0;
     let mut current_month_revenue_cents: i64 = 0;
     let mut outstanding_cents: i64 = 0;
     let mut overdue_cents: i64 = 0;
@@ -140,6 +144,10 @@ pub fn get_dashboard_summary(
 
     for inv in &invoices {
         total_revenue_cents += inv.total_cents;
+
+        if inv.issue_date.starts_with(&tax_year_prefix) {
+            tax_year_revenue_cents += inv.total_cents;
+        }
 
         if inv.issue_date.starts_with(&current_month_prefix) {
             current_month_revenue_cents += inv.total_cents;
@@ -161,6 +169,7 @@ pub fn get_dashboard_summary(
 
     Ok(DashboardSummary {
         total_revenue_cents,
+        tax_year_revenue_cents,
         current_month_revenue_cents,
         collected_month_cents,
         outstanding_cents,

@@ -237,7 +237,7 @@ export function ReportsPage() {
                     GPM mokestis
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    15% (kreditas: {taxYearTaxes.formatted.gpmCredit})
+                    20 % bazinis tarifas − pajamų mokesčio kreditas ({taxYearTaxes.formatted.gpmCredit})
                   </td>
                   <td className="p-2.5 text-right text-destructive font-medium">
                     {taxYearTaxes.formatted.gpm}

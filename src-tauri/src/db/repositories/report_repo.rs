@@ -223,14 +223,35 @@ pub fn get_report_summary(
     // 1. Mėnesinė pajamų ir surinktų sumų suvestinė
     let (monthly_raw, top_clients) = if let Some(sid) = clean_seller_id {
         let mut monthly_stmt = conn.prepare(
-            "SELECT substr(i.issue_date, 1, 7) AS month,
-                    SUM(i.subtotal_cents) AS subtotal,
-                    SUM(i.total_cents) AS total,
-                    COUNT(*) AS cnt
-             FROM invoices i
-             WHERE i.status = 'issued' AND i.issue_date >= ?1 AND i.issue_date <= ?2 AND i.seller_profile_id = ?3
-             GROUP BY month
-             ORDER BY month ASC",
+            "WITH invoice_months AS (
+                SELECT substr(i.issue_date, 1, 7) AS month,
+                       SUM(i.subtotal_cents) AS subtotal,
+                       SUM(i.total_cents) AS total,
+                       COUNT(*) AS cnt
+                FROM invoices i
+                WHERE i.status = 'issued' AND i.issue_date >= ?1 AND i.issue_date <= ?2 AND i.seller_profile_id = ?3
+                GROUP BY month
+             ), payment_months AS (
+                SELECT substr(p.payment_date, 1, 7) AS month,
+                       SUM(p.amount_cents) AS collected
+                FROM payments p
+                JOIN invoices i ON p.invoice_id = i.id
+                WHERE p.payment_date >= ?1 AND p.payment_date <= ?2 AND i.seller_profile_id = ?3
+                GROUP BY month
+             ), months AS (
+                SELECT month FROM invoice_months
+                UNION
+                SELECT month FROM payment_months
+             )
+             SELECT months.month,
+                    COALESCE(invoice_months.subtotal, 0),
+                    COALESCE(invoice_months.total, 0),
+                    COALESCE(payment_months.collected, 0),
+                    COALESCE(invoice_months.cnt, 0)
+             FROM months
+             LEFT JOIN invoice_months ON invoice_months.month = months.month
+             LEFT JOIN payment_months ON payment_months.month = months.month
+             ORDER BY months.month ASC",
         )?;
         let m_rows = monthly_stmt.query_map(params![date_from, date_to, sid], |row| {
             Ok((
@@ -238,13 +259,14 @@ pub fn get_report_summary(
                 row.get::<_, i64>(1)?,
                 row.get::<_, i64>(2)?,
                 row.get::<_, i64>(3)?,
+                row.get::<_, i64>(4)?,
             ))
         })?.collect::<Result<Vec<_>, _>>()?;
 
         let mut top_stmt = conn.prepare(
             "SELECT c.id, c.name,
                     SUM(i.total_cents) AS total,
-                    COALESCE((SELECT SUM(p.amount_cents) FROM payments p JOIN invoices i2 ON p.invoice_id = i2.id WHERE i2.client_id = c.id AND i2.seller_profile_id = ?3), 0) AS paid,
+                    COALESCE((SELECT SUM(p.amount_cents) FROM payments p JOIN invoices i2 ON p.invoice_id = i2.id WHERE i2.client_id = c.id AND i2.seller_profile_id = ?3 AND p.payment_date >= ?1 AND p.payment_date <= ?2), 0) AS paid,
                     COUNT(i.id) AS cnt
              FROM invoices i
              JOIN clients c ON i.client_id = c.id
@@ -266,14 +288,35 @@ pub fn get_report_summary(
         (m_rows, t_rows)
     } else {
         let mut monthly_stmt = conn.prepare(
-            "SELECT substr(i.issue_date, 1, 7) AS month,
-                    SUM(i.subtotal_cents) AS subtotal,
-                    SUM(i.total_cents) AS total,
-                    COUNT(*) AS cnt
-             FROM invoices i
-             WHERE i.status = 'issued' AND i.issue_date >= ?1 AND i.issue_date <= ?2
-             GROUP BY month
-             ORDER BY month ASC",
+            "WITH invoice_months AS (
+                SELECT substr(i.issue_date, 1, 7) AS month,
+                       SUM(i.subtotal_cents) AS subtotal,
+                       SUM(i.total_cents) AS total,
+                       COUNT(*) AS cnt
+                FROM invoices i
+                WHERE i.status = 'issued' AND i.issue_date >= ?1 AND i.issue_date <= ?2
+                GROUP BY month
+             ), payment_months AS (
+                SELECT substr(p.payment_date, 1, 7) AS month,
+                       SUM(p.amount_cents) AS collected
+                FROM payments p
+                JOIN invoices i ON p.invoice_id = i.id
+                WHERE p.payment_date >= ?1 AND p.payment_date <= ?2
+                GROUP BY month
+             ), months AS (
+                SELECT month FROM invoice_months
+                UNION
+                SELECT month FROM payment_months
+             )
+             SELECT months.month,
+                    COALESCE(invoice_months.subtotal, 0),
+                    COALESCE(invoice_months.total, 0),
+                    COALESCE(payment_months.collected, 0),
+                    COALESCE(invoice_months.cnt, 0)
+             FROM months
+             LEFT JOIN invoice_months ON invoice_months.month = months.month
+             LEFT JOIN payment_months ON payment_months.month = months.month
+             ORDER BY months.month ASC",
         )?;
         let m_rows = monthly_stmt.query_map(params![date_from, date_to], |row| {
             Ok((
@@ -281,13 +324,14 @@ pub fn get_report_summary(
                 row.get::<_, i64>(1)?,
                 row.get::<_, i64>(2)?,
                 row.get::<_, i64>(3)?,
+                row.get::<_, i64>(4)?,
             ))
         })?.collect::<Result<Vec<_>, _>>()?;
 
         let mut top_stmt = conn.prepare(
             "SELECT c.id, c.name,
                     SUM(i.total_cents) AS total,
-                    COALESCE((SELECT SUM(p.amount_cents) FROM payments p JOIN invoices i2 ON p.invoice_id = i2.id WHERE i2.client_id = c.id), 0) AS paid,
+                    COALESCE((SELECT SUM(p.amount_cents) FROM payments p JOIN invoices i2 ON p.invoice_id = i2.id WHERE i2.client_id = c.id AND p.payment_date >= ?1 AND p.payment_date <= ?2), 0) AS paid,
                     COUNT(i.id) AS cnt
              FROM invoices i
              JOIN clients c ON i.client_id = c.id
@@ -310,25 +354,7 @@ pub fn get_report_summary(
     };
 
     let mut monthly_breakdown = Vec::new();
-    for (month, subtotal_cents, total_cents, count) in monthly_raw {
-        let collected_cents: i64 = if let Some(sid) = clean_seller_id {
-            let mut pay_stmt = conn.prepare(
-                "SELECT COALESCE(SUM(p.amount_cents), 0)
-                 FROM payments p
-                 JOIN invoices i ON p.invoice_id = i.id
-                 WHERE p.payment_date LIKE ?1 AND i.seller_profile_id = ?2",
-            )?;
-            pay_stmt.query_row(params![format!("{}%", month), sid], |row| row.get(0))?
-        } else {
-            let mut pay_stmt = conn.prepare(
-                "SELECT COALESCE(SUM(p.amount_cents), 0)
-                 FROM payments p
-                 JOIN invoices i ON p.invoice_id = i.id
-                 WHERE p.payment_date LIKE ?1",
-            )?;
-            pay_stmt.query_row(params![format!("{}%", month)], |row| row.get(0))?
-        };
-
+    for (month, subtotal_cents, total_cents, collected_cents, count) in monthly_raw {
         monthly_breakdown.push(MonthlyRevenuePoint {
             month,
             subtotal_cents,

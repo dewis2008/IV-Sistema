@@ -316,3 +316,63 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     let report = get_report_summary(&conn, Some(&seller.id), "2026-08-01", "2026-08-31").unwrap();
     assert_eq!(report.tax_year_revenue_cents, 50000);
 }
+
+#[test]
+fn reports_limit_collections_to_selected_range_and_include_payment_only_months() {
+    let dir = tempdir().unwrap();
+    let db_path = dir.path().join("test_reports.db");
+    let mut conn = open_connection(&db_path).unwrap();
+    run_migrations(&mut conn).unwrap();
+
+    conn.execute(
+        "INSERT INTO seller_profiles (id, name, code, address, email, phone, iban, bank_name, is_active)
+         VALUES ('seller-1', 'Pardavėjas', '123456789', 'Adresas 1', 'seller@test.lt', '+37060000000', 'LT123', 'Bankas', 1)",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO clients (id, client_type, name, address, is_archived)
+         VALUES ('client-1', 'company', 'Klientas', 'Adresas 2', 0)",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO invoices (id, seller_profile_id, client_id, kind, status, issue_date, service_date, due_date, subtotal_cents, total_cents)
+         VALUES ('june-invoice', 'seller-1', 'client-1', 'invoice', 'issued', '2026-06-10', '2026-06-10', '2026-06-24', 10000, 10000)",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO payments (id, invoice_id, amount_cents, payment_date)
+         VALUES ('may-payment', 'june-invoice', 2500, '2026-05-31'),
+                ('july-payment', 'june-invoice', 10000, '2026-07-15'),
+                ('august-payment', 'june-invoice', 30000, '2026-08-01')",
+        [],
+    )
+    .unwrap();
+
+    for seller_id in [Some("seller-1"), None] {
+        let report = get_report_summary(&conn, seller_id, "2026-06-01", "2026-07-31").unwrap();
+        assert_eq!(report.top_clients[0].total_cents, 10000);
+        assert_eq!(report.top_clients[0].paid_cents, 10000);
+        assert_eq!(
+            report.monthly_breakdown,
+            vec![
+                iv_sistema_lib::domain::contracts::MonthlyRevenuePoint {
+                    month: "2026-06".into(),
+                    subtotal_cents: 10000,
+                    total_cents: 10000,
+                    collected_cents: 0,
+                    count: 1,
+                },
+                iv_sistema_lib::domain::contracts::MonthlyRevenuePoint {
+                    month: "2026-07".into(),
+                    subtotal_cents: 0,
+                    total_cents: 0,
+                    collected_cents: 10000,
+                    count: 0,
+                },
+            ]
+        );
+    }
+}

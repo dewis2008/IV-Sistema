@@ -90,6 +90,10 @@ pub fn validate_for_issue(
 pub fn compute_canonical_hash(
     full_number: &str,
     issue_date: &str,
+    service_date: &str,
+    due_date: &str,
+    notes: Option<&str>,
+    payment_terms: Option<&str>,
     seller_json: &str,
     client_json: &str,
     items: &[InvoiceItem],
@@ -97,27 +101,42 @@ pub fn compute_canonical_hash(
     total_cents: i64,
 ) -> String {
     let mut hasher = Sha256::new();
-    hasher.update(full_number.as_bytes());
-    hasher.update(b"|");
-    hasher.update(issue_date.as_bytes());
-    hasher.update(b"|");
-    hasher.update(seller_json.as_bytes());
-    hasher.update(b"|");
-    hasher.update(client_json.as_bytes());
-    hasher.update(b"|");
+    hash_field(&mut hasher, full_number);
+    hash_field(&mut hasher, issue_date);
+    hash_field(&mut hasher, service_date);
+    hash_field(&mut hasher, due_date);
+    hash_optional_field(&mut hasher, notes);
+    hash_optional_field(&mut hasher, payment_terms);
+    hash_field(&mut hasher, seller_json);
+    hash_field(&mut hasher, client_json);
+    hasher.update((items.len() as u64).to_be_bytes());
     for item in items {
-        hasher.update(format!(
-            "{}:{}:{}:{}:{}|",
-            item.position,
-            item.description,
-            item.quantity_micros,
-            item.unit_price_cents,
-            item.total_cents
-        ).as_bytes());
+        hasher.update(item.position.to_be_bytes());
+        hash_field(&mut hasher, &item.description);
+        hash_field(&mut hasher, &item.unit);
+        hasher.update(item.quantity_micros.to_be_bytes());
+        hasher.update(item.unit_price_cents.to_be_bytes());
+        hasher.update(item.total_cents.to_be_bytes());
     }
-    hasher.update(format!("{}:{}", subtotal_cents, total_cents).as_bytes());
+    hasher.update(subtotal_cents.to_be_bytes());
+    hasher.update(total_cents.to_be_bytes());
 
     hex::encode(hasher.finalize())
+}
+
+fn hash_field(hasher: &mut Sha256, value: &str) {
+    hasher.update((value.len() as u64).to_be_bytes());
+    hasher.update(value.as_bytes());
+}
+
+fn hash_optional_field(hasher: &mut Sha256, value: Option<&str>) {
+    match value {
+        Some(value) => {
+            hasher.update([1]);
+            hash_field(hasher, value);
+        }
+        None => hasher.update([0]),
+    }
 }
 
 #[cfg(test)]
@@ -261,10 +280,46 @@ mod tests {
             subtotal_cents: 5000,
             total_cents: 5000,
         }];
-        let hash1 = compute_canonical_hash("SF-0001", "2026-08-26", "{}", "{}", &items, 5000, 5000);
-        let hash2 = compute_canonical_hash("SF-0001", "2026-08-26", "{}", "{}", &items, 5000, 5000);
-        let hash3 = compute_canonical_hash("SF-0002", "2026-08-26", "{}", "{}", &items, 5000, 5000);
+        let hash1 = compute_canonical_hash(
+            "SF-0001", "2026-08-26", "2026-08-26", "2026-09-09",
+            Some("Pastabos"), Some("Pavedimu"), "{}", "{}", &items, 5000, 5000,
+        );
+        let hash2 = compute_canonical_hash(
+            "SF-0001", "2026-08-26", "2026-08-26", "2026-09-09",
+            Some("Pastabos"), Some("Pavedimu"), "{}", "{}", &items, 5000, 5000,
+        );
+        let hash3 = compute_canonical_hash(
+            "SF-0002", "2026-08-26", "2026-08-26", "2026-09-09",
+            Some("Pastabos"), Some("Pavedimu"), "{}", "{}", &items, 5000, 5000,
+        );
+        let hash4 = compute_canonical_hash(
+            "SF-0001", "2026-08-26", "2026-08-27", "2026-09-09",
+            Some("Pastabos"), Some("Pavedimu"), "{}", "{}", &items, 5000, 5000,
+        );
+        let hash5 = compute_canonical_hash(
+            "SF-0001", "2026-08-26", "2026-08-26", "2026-09-10",
+            Some("Pastabos"), Some("Pavedimu"), "{}", "{}", &items, 5000, 5000,
+        );
+        let hash6 = compute_canonical_hash(
+            "SF-0001", "2026-08-26", "2026-08-26", "2026-09-09",
+            Some("Kitos pastabos"), Some("Pavedimu"), "{}", "{}", &items, 5000, 5000,
+        );
+        let hash7 = compute_canonical_hash(
+            "SF-0001", "2026-08-26", "2026-08-26", "2026-09-09",
+            Some("Pastabos"), Some("Grynais"), "{}", "{}", &items, 5000, 5000,
+        );
+        let mut items_with_other_unit = items.clone();
+        items_with_other_unit[0].unit = "vnt.".into();
+        let hash8 = compute_canonical_hash(
+            "SF-0001", "2026-08-26", "2026-08-26", "2026-09-09",
+            Some("Pastabos"), Some("Pavedimu"), "{}", "{}", &items_with_other_unit, 5000, 5000,
+        );
         assert_eq!(hash1, hash2);
         assert_ne!(hash1, hash3);
+        assert_ne!(hash1, hash4);
+        assert_ne!(hash1, hash5);
+        assert_ne!(hash1, hash6);
+        assert_ne!(hash1, hash7);
+        assert_ne!(hash1, hash8);
     }
 }

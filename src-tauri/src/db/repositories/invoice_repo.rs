@@ -517,9 +517,9 @@ pub fn issue_invoice(
 ) -> Result<InvoiceDetail, AppError> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
 
-    let (seller_id, client_id, status, issue_date, service_date, due_date) = {
+    let (seller_id, client_id, status, issue_date, service_date, due_date, notes, payment_terms) = {
         let mut stmt = tx.prepare(
-            "SELECT seller_profile_id, client_id, status, issue_date, service_date, due_date
+            "SELECT seller_profile_id, client_id, status, issue_date, service_date, due_date, notes, payment_terms
              FROM invoices WHERE id = ?1",
         )?;
         stmt.query_row(params![invoice_id], |row| {
@@ -530,6 +530,8 @@ pub fn issue_invoice(
                 row.get::<_, String>(3)?,
                 row.get::<_, String>(4)?,
                 row.get::<_, String>(5)?,
+                row.get::<_, Option<String>>(6)?,
+                row.get::<_, Option<String>>(7)?,
             ))
         })
         .map_err(|_| AppError::NotFound("Sąskaita nerasta".into()))?
@@ -619,6 +621,10 @@ pub fn issue_invoice(
     let canonical_hash = compute_canonical_hash(
         &full_number,
         &issue_date,
+        &service_date,
+        &due_date,
+        notes.as_deref(),
+        payment_terms.as_deref(),
         &seller_snapshot_json,
         &client_snapshot_json,
         &items_for_hash,
@@ -761,6 +767,10 @@ pub fn create_credit_note(
     let canonical_hash = compute_canonical_hash(
         &full_number,
         &req.issue_date,
+        &req.issue_date,
+        &req.issue_date,
+        Some(&notes),
+        None,
         &seller_json,
         &client_json,
         &items_for_hash,
@@ -776,7 +786,7 @@ pub fn create_credit_note(
             seller_snapshot_json, client_snapshot_json,
             canonical_hash, generator_version, issued_at
          ) VALUES (
-            ?1, ?2, ?3, ?4, 'credit_note', 'issued',
+            ?1, ?2, ?3, ?4, 'credit_note', 'draft',
             ?5, ?6, ?7, ?8, ?8, ?8,
             ?9, ?10, ?11, ?12,
             ?13, ?14,
@@ -821,6 +831,11 @@ pub fn create_credit_note(
             ],
         )?;
     }
+
+    tx.execute(
+        "UPDATE invoices SET status = 'issued', issued_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1",
+        params![credit_id],
+    )?;
 
     let event_id = Uuid::new_v4().to_string();
     tx.execute(

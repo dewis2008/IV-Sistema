@@ -54,6 +54,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0008_health_insurance",
         sql: include_str!("../../migrations/0008_health_insurance.sql"),
     },
+    Migration {
+        version: 9,
+        name: "0009_harden_issued_invoice_immutability",
+        sql: include_str!("../../migrations/0009_harden_issued_invoice_immutability.sql"),
+    },
 ];
 
 fn compute_checksum(sql: &str) -> String {
@@ -136,7 +141,7 @@ mod tests {
         run_migrations(&mut conn).unwrap();
 
         let ver = get_current_schema_version(&conn).unwrap();
-        assert_eq!(ver, 8);
+        assert_eq!(ver, 9);
 
         // Pakartotinis paleidimas yra idempotentinis
         assert!(run_migrations(&mut conn).is_ok());
@@ -197,7 +202,7 @@ mod tests {
         // 2. Išrašyta sąskaita
         conn.execute(
             "INSERT INTO invoices (id, seller_profile_id, client_id, kind, status, issue_date, service_date, due_date)
-             VALUES ('inv-issued', 'seller-1', 'client-1', 'invoice', 'issued', '2026-08-26', '2026-08-26', '2026-09-09')",
+             VALUES ('inv-issued', 'seller-1', 'client-1', 'invoice', 'draft', '2026-08-26', '2026-08-26', '2026-09-09')",
             [],
         ).unwrap();
 
@@ -206,6 +211,9 @@ mod tests {
              VALUES ('item-issued', 'inv-issued', 1, 'Paslauga', 1000000, 5000)",
             [],
         ).unwrap();
+
+        conn.execute("UPDATE invoices SET status = 'issued' WHERE id = 'inv-issued'", [])
+            .unwrap();
 
         // Trigeris 1: draudžia atnaujinti bet kurį lauką išrašytoje sąskaitoje
         let res_upd_notes = conn.execute("UPDATE invoices SET notes = 'Bandymas' WHERE id = 'inv-issued'", []);
@@ -226,5 +234,19 @@ mod tests {
         // Trigeris 4: draudžia trinti išrašytos sąskaitos eilutes
         let res_del_item = conn.execute("DELETE FROM invoice_items WHERE id = 'item-issued'", []);
         assert!(res_del_item.is_err(), "Turėjo užblokuoti išrašytos sąskaitos eilutės trynimą");
+
+        // Trigeris 5: draudžia pridėti eilutę prie išrašytos sąskaitos
+        let res_ins_item = conn.execute(
+            "INSERT INTO invoice_items (id, invoice_id, position, description, quantity_micros, unit_price_cents)
+             VALUES ('item-forbidden', 'inv-issued', 2, 'Bandymas', 1000000, 1000)",
+            [],
+        );
+        assert!(res_ins_item.is_err(), "Turėjo užblokuoti eilutės pridėjimą prie išrašytos sąskaitos");
+
+        let res_move_item = conn.execute(
+            "UPDATE invoice_items SET invoice_id = 'inv-issued' WHERE id = 'item-draft'",
+            [],
+        );
+        assert!(res_move_item.is_err(), "Turėjo užblokuoti juodraščio eilutės perkėlimą į išrašytą sąskaitą");
     }
 }

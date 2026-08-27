@@ -1,102 +1,129 @@
-# IV Sistema — Offline Sąskaitų Faktūrų Programa (macOS)
+# IV Sistema
 
-**IV Sistema** yra moderni, visiškai autonominė (*100% offline*), griežtai pagal Lietuvos Respublikos teisės aktus suprojektuota individualios veiklos (IV) ir mažų įmonių sąskaitų faktūrų valdymo programa, veikianti macOS sistemoje.
+**IV Sistema** is an offline macOS desktop application for creating and managing invoices. It is designed for Lithuanian individual activity and small-business workflows: sellers, clients, invoice series, payments, credit notes, financial summaries, CSV exports, PDFs, and encrypted backups are all managed locally.
 
----
+The application has no cloud backend or HTTP API. The UI communicates with the local Rust core through Tauri IPC, and data is stored in a SQLite database in the application data directory.
 
-## 🏛️ Esminiai Architektūros ir Atitikties Principai
+## Features
 
-1. **Griežta 100% Offline Architektūra (Jokio Cloud ar HTTP API)**:
-   - Visa duomenų bazė, šriftai ir PDF generatorius yra lokalūs.
-   - Griežta CSP politika blokuoja bet kokias išorines tinklo užklausas.
-2. **Tikslioji Sveikųjų Skaičių Aritmetika (Integer Math)**:
-   - Piniginės sumos saugomos `i64` centais Rust pusėje ir `bigint` / decimal-string TypeScript pusėje.
-   - Eilutės suma yra kiekio ir vieneto kainos sandauga, o sąskaitos suma – visų eilučių suma.
-   - Kiekiai saugomi mikrovienetais (`quantity_micros`, $1\,000\,000 = 1$ vnt.).
-   - Suapvalinimas: *half-up* iki cento kiekvienai eilutei, tada sumuojama.
-3. **Nekintamumo Garantija (*Immutability Guarantee*)**:
-   - Dokumento būsenos: `draft → issued`.
-   - Išrašius sąskaitą (`issued`), SQLite duomenų bazės trigeriai blokuoja bet kokį `UPDATE` ar `DELETE`.
-   - Klaidos taisomos išrašant susietą **kreditinę sąskaitą faktūrą** su nuosava serija ir numeriu.
-4. **Atominė Numeracija (*Atomic Gapless Numbering*)**:
-   - Numeris suteikiamas tik `BEGIN IMMEDIATE` transakcijoje tiesiai iš serijos registro `document_series.next_number`.
-   - Nėra numerių pernaudojimo ar tarpų praleidimo klaidų atveju.
-5. **Deterministinis PDF su Integruotu Šriftu**:
-   - Generuojamas Rust pusėje su `genpdf`, naudojant integruotą Unicode šriftų šeimą (pilnas lietuviškų raidžių ąčęėįšųūž palaikymas).
-   - Generuojama SHA-256 kanoninė maiša.
-6. **Šifruotos Atsarginės Kopijos (`.ivbackup`)**:
-   - Duomenų bazės snapshot'as ir PDF archyvuojami į ZIP ir užšifruojami su **Argon2id** (raktų išvedimas) + **AES-256-GCM** (autentifikuotas šifravimas).
+- Create, edit, issue, and delete draft invoices.
+- Manage seller profiles, clients, document series, and payment terms.
+- Record and reverse payments; view invoice payment history.
+- Create credit notes linked to issued invoices.
+- Generate and save invoice PDFs with bundled fonts that support Lithuanian characters.
+- View dashboard and reporting summaries, including income-recognition information.
+- Export invoices and clients to CSV.
+- Create password-protected `.ivbackup` backups and restore them when needed.
+- Use light or dark mode and keyboard shortcuts for common navigation.
 
----
+## Data integrity and security
 
-## 🛠️ Technologijų Stekas
+- Amounts are handled as integer cents in the Rust core; item quantities use micro-units to avoid floating-point rounding errors.
+- When an invoice is issued, SQLite triggers prevent changes to or deletion of the invoice and its line items.
+- Invoice and credit-note numbering is allocated inside SQLite transactions and constrained by document-series rules.
+- Backups are ZIP archives encrypted with a key derived using Argon2id and AES-256-GCM encryption.
+- The SQLite database uses foreign-key enforcement, WAL mode, and an integrity check at application startup.
 
-- **Desktop Framework**: Tauri 2 (macOS)
-- **Backend / Core**: Rust 1.98+, `rusqlite` (SQLite su WAL režimu), `genpdf`, `argon2`, `aes-gcm`, `zip`, `sha2`, `chrono`
-- **Frontend**: React 18, TypeScript, Tailwind CSS, TanStack Table, Recharts, Lucide Icons, Vite
+> The local database itself is not encrypted. Protect the macOS user account and device; use encrypted backups when exporting or retaining copies of application data.
 
----
+## Technology
 
-## 🚀 Paleidimas ir Kūrimas
+| Area | Technology |
+| --- | --- |
+| Desktop application | Tauri 2 |
+| Frontend | React 18, TypeScript, Vite, Tailwind CSS |
+| Backend core | Rust, Tauri commands |
+| Database | SQLite via `rusqlite` |
+| PDF generation | `genpdf` with bundled fonts |
+| UI and visualisation | TanStack Table, Recharts, Lucide |
+| Testing | Vitest and Cargo integration tests |
 
-### Reikalavimai
-- macOS (Apple Silicon arba Intel)
-- Node.js 20+ & `pnpm`
-- Rust 1.80+ (`cargo`, `rustc`)
+## Requirements
 
-### Komandos
+- macOS 12 or later
+- Node.js 20 or later
+- pnpm
+- A current stable Rust toolchain (`cargo` and `rustc`)
+- Xcode Command Line Tools
+
+## Getting started
+
 ```bash
-# Įdiegti priklausomybes
+# Install JavaScript dependencies
 pnpm install
 
-# Paleisti kūrimo aplinkoje (Vite + Tauri)
+# Start the desktop app in development mode
 pnpm tauri dev
+```
 
-# Paleisti frontend testus (Vitest)
+On first launch, IV Sistema creates its application-data directory, SQLite database, PDF directory, and applies any pending database migrations automatically.
+
+## Development commands
+
+```bash
+# Start only the Vite frontend
+pnpm dev
+
+# Check TypeScript types
+pnpm typecheck
+
+# Run frontend tests
 pnpm test
 
-# Paleisti backend testus (Rust unit & integration)
+# Run Rust unit and integration tests
 cargo test --manifest-path src-tauri/Cargo.toml
 
-# Sukurti produkcijos macOS .app ir .dmg paketą
+# Build the frontend
+pnpm build
+
+# Build the Tauri desktop bundle
+pnpm tauri build
+
+# Create sample local data
+pnpm seed
+
+# Run the release validation and build script
 ./scripts/release-dmg.sh
 ```
 
----
+The release script runs the Rust and frontend test suites, checks TypeScript types, and creates the macOS bundle. Generated DMG files are placed in `src-tauri/target/release/bundle/dmg/`.
 
-## ⌨️ Klaviatūros Trumpiniai
+## Keyboard shortcuts
 
-- `⌘ + N` — Nauja sąskaita faktūra
-- `⌘ + 1` — Finansinė suvestinė (Dashboard)
-- `⌘ + 2` — Sąskaitų faktūrų sąrašas
-- `⌘ + 3` — Klientų sąrašas
-- `⌘ + 4` — Finansinės ataskaitos ir mokesčių apskaita
-- `⌘ + 5` — Programos nustatymai ir atsarginės kopijos
-- `?` — Rodyti klaviatūros trumpinių lentelę
-- `Esc` — Uždaryti bet kurį atidarytą modalą
+| Shortcut | Action |
+| --- | --- |
+| `⌘ N` | Create a new invoice |
+| `⌘ 1` | Open the dashboard |
+| `⌘ 2` | Open invoices |
+| `⌘ 3` | Open clients |
+| `⌘ 4` | Open reports |
+| `⌘ 5` | Open settings |
+| `?` | Show keyboard shortcuts |
+| `Esc` | Close an open dialog |
 
----
+## Project structure
 
-## 📂 Projekto Struktūra
-
+```text
+.
+├── docs/compliance/       # Lithuanian invoicing and source-register notes
+├── scripts/               # Release packaging script
+├── src/                   # React application
+│   ├── app/               # Application shell and providers
+│   ├── bindings/          # TypeScript IPC types
+│   ├── components/        # Shared UI, layout, and data-table components
+│   ├── lib/               # IPC client, money, tax, date, and validation helpers
+│   └── modules/           # Dashboard, invoices, clients, reports, settings, sellers
+└── src-tauri/             # Rust and Tauri application core
+    ├── migrations/        # SQLite schema and integrity migrations
+    ├── resources/fonts/   # Fonts embedded for PDF generation
+    ├── src/backup/        # Encrypted backup and restore logic
+    ├── src/commands/      # Tauri IPC command handlers
+    ├── src/db/            # Database setup, migrations, and repositories
+    ├── src/domain/        # Business rules and domain types
+    ├── src/pdf/           # PDF rendering
+    └── tests/             # Rust integration tests
 ```
-├── docs/compliance/         # LT teisės aktų ir VMI rekvizitų atitikties dokumentacija
-├── src-tauri/
-│   ├── migrations/          # SQLite migracijos ir nekintamumo trigeriai
-│   ├── resources/fonts/     # Integruotas Unicode šriftas PDF generavimui
-│   ├── src/
-│   │   ├── backup/          # Argon2id + AES-256-GCM šifruotas archyvavimas ir atstatymas
-│   │   ├── commands/        # Tauri 2 IPC komandų valdikliai
-│   │   ├── db/              # SQLite prisijungimas, migracijos, CRUD repozitorijos
-│   │   ├── domain/          # Pinigų aritmetika, žodžių generatorius, serijos, validacijos
-│   │   ├── pdf/             # Genpdf generatorius su UTF-8 ir lietuviškomis raidėmis
-│   │   └── lib.rs           # Tauri aplikacijos inicializacija ir būsenos valdymas
-│   └── tests/               # Backend integraciniai testai
-├── src/
-│   ├── bindings/            # TypeScript IPC DTOs
-│   ├── components/          # UI komponentai, lentelės, modalai, navigacija
-│   ├── lib/                 # Money matematika, datos, validacijos, IPC klientas
-│   ├── modules/             # Dashboard, Invoices, Clients, Reports, Settings moduliai
-│   └── app/                 # React šaknys, kontekstai, paslaugų teikėjai
-└── scripts/                 # DMG ir Release surinkimo skriptai
-```
+
+## Compliance notes
+
+The project includes implementation notes in [`docs/compliance/`](docs/compliance/). Before relying on the application for a particular accounting or tax case, review its current behaviour and confirm the applicable legal requirements with a qualified professional.

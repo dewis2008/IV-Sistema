@@ -1,6 +1,30 @@
 import { formatMoneyEur } from './money';
 
-export const TAX_2026 = {
+export interface TaxYearRules {
+  // GPM credit limits
+  GPM_CREDIT_LIMIT_1: bigint; // €20,000.00
+  GPM_CREDIT_LIMIT_2: bigint; // €42,500.00
+
+  // 2026 progressive GPM thresholds
+  VDU_36: bigint; // 83,237.40 €
+  VDU_60: bigint; // 138,729.00 €
+
+  // Sodra base & contribution rates (basis points: 10000 = 100%)
+  SODRA_BASE_PERCENT_BP: bigint; // 90.00%
+
+  VSD_BP: bigint;               // 12.52%
+  VSD_WITH_PENSION_BP: bigint;  // 15.52%
+  PSD_BP: bigint;                // 6.98%
+
+  // Minimums
+  MMA: bigint;                  // 1_153.00 €
+  PSD_MONTHLY_MIN: bigint;      // 80.48 €
+
+  // 43 VDU max base
+  SODRA_MAX_BASE: bigint;       // 99,422.45 €
+}
+
+export const TAX_2026: TaxYearRules = {
   // GPM
   GPM_CREDIT_LIMIT_1: 20_000_00n, // €20,000.00
   GPM_CREDIT_LIMIT_2: 42_500_00n, // €42,500.00
@@ -22,7 +46,18 @@ export const TAX_2026 = {
 
   // 43 VDU
   SODRA_MAX_BASE: 99_422_45n,
-} as const;
+};
+
+export const TAX_RULES_BY_YEAR: Record<number, TaxYearRules> = {
+  2026: TAX_2026,
+};
+
+export function getTaxRules(year?: number): TaxYearRules {
+  if (year !== undefined && TAX_RULES_BY_YEAR[year]) {
+    return TAX_RULES_BY_YEAR[year];
+  }
+  return TAX_2026;
+}
 
 function mulDivRound(
   value: bigint,
@@ -36,56 +71,63 @@ function percentBp(value: bigint, basisPoints: bigint): bigint {
   return mulDivRound(value, basisPoints, 10_000n);
 }
 
-function calculateSodraBase(taxableProfit: bigint): bigint {
+function calculateSodraBase(taxableProfit: bigint, rules: TaxYearRules = TAX_2026): bigint {
   const base = percentBp(
     taxableProfit,
-    TAX_2026.SODRA_BASE_PERCENT_BP
+    rules.SODRA_BASE_PERCENT_BP
   );
 
-  return base > TAX_2026.SODRA_MAX_BASE
-    ? TAX_2026.SODRA_MAX_BASE
+  return base > rules.SODRA_MAX_BASE
+    ? rules.SODRA_MAX_BASE
     : base;
 }
 
-function calculateVsd(params: {
-  taxableProfit: bigint;
-  pensionAccumulation3Percent: boolean;
-  vsdExempt: boolean;
-}): bigint {
+function calculateVsd(
+  params: {
+    taxableProfit: bigint;
+    pensionAccumulation3Percent: boolean;
+    vsdExempt: boolean;
+  },
+  rules: TaxYearRules = TAX_2026
+): bigint {
   if (params.vsdExempt) {
     return 0n;
   }
 
-  const base = calculateSodraBase(params.taxableProfit);
+  const base = calculateSodraBase(params.taxableProfit, rules);
 
   const rate = params.pensionAccumulation3Percent
-    ? TAX_2026.VSD_WITH_PENSION_BP
-    : TAX_2026.VSD_BP;
+    ? rules.VSD_WITH_PENSION_BP
+    : rules.VSD_BP;
 
   return percentBp(base, rate);
 }
 
 function calculateAnnualPsdFromProfit(
-  taxableProfit: bigint
+  taxableProfit: bigint,
+  rules: TaxYearRules = TAX_2026
 ): bigint {
-  const base = calculateSodraBase(taxableProfit);
-  return percentBp(base, TAX_2026.PSD_BP);
+  const base = calculateSodraBase(taxableProfit, rules);
+  return percentBp(base, rules.PSD_BP);
 }
 
-function calculatePsd(params: {
-  taxableProfit: bigint;
-  minimumPsdMonths: number;
-  psdFullyExempt?: boolean;
-}): bigint {
+function calculatePsd(
+  params: {
+    taxableProfit: bigint;
+    minimumPsdMonths: number;
+    psdFullyExempt?: boolean;
+  },
+  rules: TaxYearRules = TAX_2026
+): bigint {
   if (params.psdFullyExempt) {
     return 0n;
   }
 
   const annualFromProfit =
-    calculateAnnualPsdFromProfit(params.taxableProfit);
+    calculateAnnualPsdFromProfit(params.taxableProfit, rules);
 
   const minimum =
-    TAX_2026.PSD_MONTHLY_MIN *
+    rules.PSD_MONTHLY_MIN *
     BigInt(params.minimumPsdMonths);
 
   return annualFromProfit > minimum
@@ -94,55 +136,20 @@ function calculatePsd(params: {
 }
 
 function calculateGpmCreditRange(
-  taxableProfit: bigint
+  taxableProfit: bigint,
+  rules: TaxYearRules = TAX_2026
 ): bigint {
-  const twentyThousand = 20_000_00n;
+  const limit1 = rules.GPM_CREDIT_LIMIT_1;
   const baseFivePercent = percentBp(taxableProfit, 500n);
   const extra = mulDivRound(
-    taxableProfit * (taxableProfit - twentyThousand),
+    taxableProfit * (taxableProfit - limit1),
     2n,
     30_000_000n
   );
   return baseFivePercent + extra;
 }
 
-function progressiveGpm2026(income: bigint): bigint {
-  const LIMIT_36_VDU = TAX_2026.VDU_36;
-  const LIMIT_60_VDU = TAX_2026.VDU_60;
-
-  let tax = 0n;
-
-  const tier1 =
-    income < LIMIT_36_VDU
-      ? income
-      : LIMIT_36_VDU;
-
-  tax += percentBp(tier1, 2000n);
-
-  if (income <= LIMIT_36_VDU) {
-    return tax;
-  }
-
-  const tier2 =
-    income < LIMIT_60_VDU
-      ? income - LIMIT_36_VDU
-      : LIMIT_60_VDU - LIMIT_36_VDU;
-
-  tax += percentBp(tier2, 2500n);
-
-  if (income <= LIMIT_60_VDU) {
-    return tax;
-  }
-
-  tax += percentBp(
-    income - LIMIT_60_VDU,
-    3200n
-  );
-
-  return tax;
-}
-
-type GpmResult =
+export type GpmResult =
   | {
       amount: bigint;
       mode: 'credit';
@@ -162,10 +169,13 @@ type GpmResult =
       creditAmount: bigint;
     };
 
-function calculateGpm2026(params: {
-  taxableProfit: bigint;
-  otherProgressiveIncomeCents?: bigint;
-}): GpmResult {
+function calculateGpm(
+  params: {
+    taxableProfit: bigint;
+    otherProgressiveIncomeCents?: bigint;
+  },
+  rules: TaxYearRules = TAX_2026
+): GpmResult {
   const p = params.taxableProfit;
 
   if (p <= 0n) {
@@ -177,7 +187,7 @@ function calculateGpm2026(params: {
     };
   }
 
-  if (p <= TAX_2026.GPM_CREDIT_LIMIT_1) {
+  if (p <= rules.GPM_CREDIT_LIMIT_1) {
     // 5% rate -> PMK = 15%
     const twentyPercent = percentBp(p, 2000n);
     const amount = percentBp(p, 500n);
@@ -189,8 +199,8 @@ function calculateGpm2026(params: {
     };
   }
 
-  if (p <= TAX_2026.GPM_CREDIT_LIMIT_2) {
-    const amount = calculateGpmCreditRange(p);
+  if (p <= rules.GPM_CREDIT_LIMIT_2) {
+    const amount = calculateGpmCreditRange(p, rules);
     const twentyPercent = percentBp(p, 2000n);
     return {
       amount,
@@ -200,6 +210,7 @@ function calculateGpm2026(params: {
     };
   }
 
+  // When IV taxable profit > rules.GPM_CREDIT_LIMIT_2 (€42,500)
   if (params.otherProgressiveIncomeCents === undefined) {
     return {
       amount: null,
@@ -210,9 +221,37 @@ function calculateGpm2026(params: {
   }
 
   const otherIncome = params.otherProgressiveIncomeCents;
+  const ivExcess = p - rules.GPM_CREDIT_LIMIT_2;
+  const totalProgressive = p + otherIncome;
+
+  let gpmAmount = 0n;
+
+  if (totalProgressive <= rules.VDU_36) {
+    gpmAmount = percentBp(p, 2000n);
+  } else if (totalProgressive <= rules.VDU_60) {
+    const excessTier2 = totalProgressive - rules.VDU_36;
+    let ivInTier2 = mulDivRound(excessTier2, ivExcess, totalProgressive);
+    if (ivInTier2 < 0n) ivInTier2 = 0n;
+    if (ivInTier2 > ivExcess) ivInTier2 = ivExcess;
+    const ivInTier1 = p - ivInTier2;
+    gpmAmount = percentBp(ivInTier1, 2000n) + percentBp(ivInTier2, 2500n);
+  } else {
+    const spanTier2 = rules.VDU_60 - rules.VDU_36;
+    const excessTier3 = totalProgressive - rules.VDU_60;
+    let ivInTier3 = mulDivRound(excessTier3, ivExcess, totalProgressive);
+    let ivInTier2 = mulDivRound(spanTier2, ivExcess, totalProgressive);
+    if (ivInTier3 < 0n) ivInTier3 = 0n;
+    if (ivInTier3 > ivExcess) ivInTier3 = ivExcess;
+    if (ivInTier2 < 0n) ivInTier2 = 0n;
+    if (ivInTier2 + ivInTier3 > ivExcess) {
+      ivInTier2 = ivExcess - ivInTier3;
+    }
+    const ivInTier1 = p - ivInTier2 - ivInTier3;
+    gpmAmount = percentBp(ivInTier1, 2000n) + percentBp(ivInTier2, 2500n) + percentBp(ivInTier3, 3200n);
+  }
 
   return {
-    amount: progressiveGpm2026(p + otherIncome) - progressiveGpm2026(otherIncome),
+    amount: gpmAmount,
     mode: 'progressive',
     exact: true,
     creditAmount: 0n,
@@ -249,6 +288,7 @@ export interface IvTaxBreakdown {
 }
 
 export interface TaxInputOptions {
+  taxYear?: number;
   isHealthInsured?: boolean;
   minimumPsdMonths?: number;
   pensionAccumulation3Percent?: boolean;
@@ -307,6 +347,7 @@ export function calculateIvTaxes(
     opts = optionsOrIsHealthInsured;
   }
   
+  const rules = getTaxRules(opts.taxYear);
   const isHealthInsured = opts.isHealthInsured ?? true;
   const minimumPsdMonths = opts.minimumPsdMonths ?? (isHealthInsured ? 0 : (legacyMonthsWorked ?? 12));
   const pensionAccumulation3Percent = opts.pensionAccumulation3Percent ?? false;
@@ -318,24 +359,24 @@ export function calculateIvTaxes(
 
   const expenses = percentBp(grossIncome, 3000n);
   const taxableProfit = grossIncome > expenses ? grossIncome - expenses : 0n;
-  const sodraBase = calculateSodraBase(taxableProfit);
+  const sodraBase = calculateSodraBase(taxableProfit, rules);
 
   const vsd = calculateVsd({
     taxableProfit,
     pensionAccumulation3Percent,
     vsdExempt,
-  });
+  }, rules);
 
   const psd = calculatePsd({
     taxableProfit,
     minimumPsdMonths,
     psdFullyExempt,
-  });
+  }, rules);
 
-  const gpm = calculateGpm2026({
+  const gpm = calculateGpm({
     taxableProfit,
     otherProgressiveIncomeCents,
-  });
+  }, rules);
   
   const twentyPercentGpmBase = percentBp(taxableProfit, 2000n);
 

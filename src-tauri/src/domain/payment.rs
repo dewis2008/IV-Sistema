@@ -1,20 +1,33 @@
 use crate::error::AppError;
 use chrono::NaiveDate;
 
-pub fn validate_payment(amount_cents: i64, remaining_cents: i64) -> Result<(), AppError> {
-    if amount_cents <= 0 {
+pub fn validate_payment(
+    amount_cents: i64,
+    remaining_cents: i64,
+    max_refundable: i64,
+) -> Result<(), AppError> {
+    if amount_cents == 0 {
         return Err(AppError::Validation(
-            "Mokėjimo suma privalo būti didesnė už 0".into(),
+            "Mokėjimo suma negali būti 0".into(),
         ));
     }
-    if amount_cents > remaining_cents {
+    if amount_cents > 0 {
+        if amount_cents > remaining_cents {
+            return Err(AppError::Validation(format!(
+                "Mokėjimo suma ({}) viršija neapmokėtą sąskaitos likutį ({})",
+                amount_cents, remaining_cents
+            )));
+        }
+    } else if amount_cents.abs() > max_refundable {
         return Err(AppError::Validation(format!(
-            "Mokėjimo suma ({}) viršija neapmokėtą sąskaitos likutį ({})",
-            amount_cents, remaining_cents
+            "Grąžinimo suma ({}) viršija jau apmokėtą sumą ({})",
+            amount_cents.abs(),
+            max_refundable
         )));
     }
     Ok(())
 }
+
 
 pub fn derive_payment_status(
     kind: &str,
@@ -85,5 +98,29 @@ mod tests {
 
         // Kreditinė sąskaita
         assert_eq!(derive_payment_status("credit_note", -500, 0, 0, "2026-08-20", today), "credited");
+    }
+
+    #[test]
+    fn test_validate_payment() {
+        // Positive payment valid
+        assert!(validate_payment(500, 1000, 0).is_ok());
+        assert!(validate_payment(1000, 1000, 0).is_ok());
+
+        // Positive payment exceeding remaining
+        assert!(validate_payment(1001, 1000, 0).is_err());
+
+        // Zero payment
+        let zero_err = validate_payment(0, 1000, 0).unwrap_err();
+        match zero_err {
+            AppError::Validation(msg) => assert_eq!(msg, "Mokėjimo suma negali būti 0"),
+            _ => panic!("Expected Validation error"),
+        }
+
+        // Negative payment (refund) valid within paid amount
+        assert!(validate_payment(-200, 800, 500).is_ok());
+        assert!(validate_payment(-500, 800, 500).is_ok());
+
+        // Negative payment exceeding paid amount
+        assert!(validate_payment(-501, 800, 500).is_err());
     }
 }

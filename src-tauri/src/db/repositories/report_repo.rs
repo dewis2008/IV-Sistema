@@ -7,14 +7,13 @@ use crate::error::AppError;
 use chrono::{Datelike, Local, NaiveDate};
 use rusqlite::{params, Connection, Row};
 
-const TAX_YEAR: i32 = 2026;
-
-fn get_tax_year_income_cents(
+pub fn get_tax_year_income_cents(
     conn: &Connection,
     seller_id: Option<&str>,
+    tax_year: i32,
 ) -> Result<i64, AppError> {
-    let tax_year_start = format!("{TAX_YEAR}-01-01");
-    let tax_year_end = format!("{TAX_YEAR}-12-31");
+    let tax_year_start = format!("{tax_year}-01-01");
+    let tax_year_end = format!("{tax_year}-12-31");
     let seller_clause = seller_id.is_some().then_some("AND i.seller_profile_id = ?3").unwrap_or("");
     let sql = format!(
         "SELECT COALESCE(SUM(income_cents), 0) FROM (
@@ -39,6 +38,7 @@ fn get_tax_year_income_cents(
         Ok(conn.query_row(&sql, params![tax_year_start, tax_year_end], |row| row.get(0))?)
     }
 }
+
 
 fn map_invoice_row(row: &Row, today: NaiveDate) -> Result<Invoice, rusqlite::Error> {
     let kind: String = row.get(4)?;
@@ -167,7 +167,7 @@ pub fn get_dashboard_summary(
     };
 
     let mut total_revenue_cents: i64 = 0;
-    let tax_year_revenue_cents = get_tax_year_income_cents(conn, clean_seller_id)?;
+    let tax_year_revenue_cents = get_tax_year_income_cents(conn, clean_seller_id, now.year())?;
     let mut current_month_revenue_cents: i64 = 0;
     let mut outstanding_cents: i64 = 0;
     let mut overdue_cents: i64 = 0;
@@ -226,7 +226,10 @@ pub fn get_report_summary(
     date_to: &str,
 ) -> Result<ReportSummary, AppError> {
     let clean_seller_id = seller_id.filter(|s| !s.trim().is_empty());
-    let tax_year_revenue_cents = get_tax_year_income_cents(conn, clean_seller_id)?;
+    let tax_year = NaiveDate::parse_from_str(date_from, "%Y-%m-%d")
+        .map(|d| d.year())
+        .unwrap_or(2026);
+    let tax_year_revenue_cents = get_tax_year_income_cents(conn, clean_seller_id, tax_year)?;
 
     // 1. Mėnesinė pajamų ir surinktų sumų suvestinė
     let (monthly_raw, top_clients) = if let Some(sid) = clean_seller_id {

@@ -7,6 +7,7 @@ import { SellerProfile, TaxProfile } from '@/bindings/api';
 import { saveSeller } from '@/lib/ipc';
 import { useToast } from '@/components/ui/toast';
 import { validateIbanLt } from '@/lib/validation';
+import { parseMoneyCents } from '@/lib/money';
 
 interface SellerModalProps {
   isOpen: boolean;
@@ -17,6 +18,8 @@ interface SellerModalProps {
 export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
   const toast = useToast();
   const [isSaving, setIsSaving] = useState(false);
+
+  const isAccrualLocked = seller?.incomeRecognition === 'accrual';
 
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -88,17 +91,23 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
       return;
     }
 
+    let parsedHourlyRateCents: number | null = null;
+    if (defaultHourlyRateStr.trim()) {
+      try {
+        const cents = parseMoneyCents(defaultHourlyRateStr);
+        if (cents < 0) {
+          toast.error('Klaida', 'Valandinis įkainis negali būti neigiamas');
+          return;
+        }
+        parsedHourlyRateCents = cents;
+      } catch (_) {
+        toast.error('Klaida', 'Neteisingas valandinio įkainio formatas');
+        return;
+      }
+    }
+
     try {
       setIsSaving(true);
-      
-      let parsedHourlyRateCents = null;
-      if (defaultHourlyRateStr.trim()) {
-        const rateStr = defaultHourlyRateStr.trim().replace(',', '.');
-        const num = parseFloat(rateStr);
-        if (!isNaN(num) && num >= 0) {
-          parsedHourlyRateCents = Math.round(num * 100);
-        }
-      }
 
       await saveSeller({
         id: seller?.id || null,
@@ -112,7 +121,7 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
         logoDataUrl: null,
         defaultHourlyRateCents: parsedHourlyRateCents,
         isHealthInsured,
-        incomeRecognition,
+        incomeRecognition: isAccrualLocked ? 'accrual' : incomeRecognition,
         taxProfile,
         isActive: true,
       });
@@ -272,13 +281,20 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
               id="incomeRecognition"
               value={incomeRecognition}
               onChange={(e) => setIncomeRecognition(e.target.value as 'cash' | 'accrual')}
+              disabled={isAccrualLocked}
             >
-              <option value="cash">Pinigų principas — pagal realiai gautus mokėjimus</option>
+              <option value="cash" disabled={isAccrualLocked}>Pinigų principas — pagal realiai gautus mokėjimus</option>
               <option value="accrual">Kaupimo principas — pagal paslaugos suteikimo datą</option>
             </Select>
-            <p className="text-[10px] text-muted-foreground">
-              Pasirinkimas naudojamas 2026 m. IV mokesčių bazei; prieš keisdami pasitarkite su buhalteriu.
-            </p>
+            {isAccrualLocked ? (
+              <p className="text-[11px] text-amber-600 dark:text-amber-400 font-medium">
+                Pagal VMI taisykles, pradėjus taikyti kaupimo apskaitos principą, grįžti prie pinigų principo negalima.
+              </p>
+            ) : (
+              <p className="text-[10px] text-muted-foreground">
+                Pasirinkimas naudojamas 2026 m. IV mokesčių bazei; prieš keisdami pasitarkite su buhalteriu.
+              </p>
+            )}
           </div>
         </div>
 

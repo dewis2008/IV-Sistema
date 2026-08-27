@@ -60,6 +60,22 @@ describe('Money arithmetic matching IV domain', () => {
     expect(() => parseQuantityMicros('1,2abc')).toThrow('Neteisinga trupmeninė dalis');
   });
 
+  it('rejects inputs without any digits or malformed symbols', () => {
+    expect(() => parseMoneyCents('-')).toThrow('Neteisingas sumos skaičius');
+    expect(() => parseMoneyCents('.')).toThrow('Neteisingas sumos skaičius');
+    expect(() => parseMoneyCents(',')).toThrow('Neteisingas sumos skaičius');
+    expect(() => parseMoneyCents('-.')).toThrow('Neteisingas sumos skaičius');
+    expect(() => parseMoneyCents('-,')).toThrow('Neteisingas sumos skaičius');
+    expect(() => parseMoneyCents('abc')).toThrow('Neteisingas sumos skaičius');
+
+    expect(() => parseQuantityMicros('-')).toThrow('Neteisingas kiekis');
+    expect(() => parseQuantityMicros('.')).toThrow('Neteisingas kiekis');
+    expect(() => parseQuantityMicros(',')).toThrow('Neteisingas kiekis');
+    expect(() => parseQuantityMicros('-.')).toThrow('Neteisingas kiekis');
+    expect(() => parseQuantityMicros('-,')).toThrow('Neteisingas kiekis');
+    expect(() => parseQuantityMicros('abc')).toThrow('Neteisingas kiekis');
+  });
+
   it('parses and formats time quantities in HH:MM', () => {
     // 10 val. 44 min. × 20 €/val. = 214,67 €
     const duration = parseTimeQuantityMicros('10:44');

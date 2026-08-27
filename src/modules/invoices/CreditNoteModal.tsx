@@ -14,6 +14,8 @@ import {
   parseMoneyCents,
   parseQuantityMicros,
   formatQuantity,
+  parseTimeQuantityMicros,
+  formatTimeQuantity,
 } from '@/lib/money';
 import { getTodayDateString } from '@/lib/date';
 import { FileMinus } from 'lucide-react';
@@ -61,43 +63,79 @@ export function CreditNoteModal({
   useEffect(() => {
     if (invoiceDetail && invoiceDetail.items.length > 0) {
       setItems(
-        invoiceDetail.items.map((it) => ({
-          description: it.description,
-          unit: it.unit,
-          quantityStr: formatQuantity(it.quantityMicros),
-          unitPriceStr: (it.unitPriceCents / 100).toFixed(2).replace('.', ','),
-        }))
+        invoiceDetail.items.map((it) => {
+          const isTime = it.unit.toLowerCase().startsWith('val') || it.unit.toLowerCase() === 'h' || it.unit.toLowerCase() === 'h.';
+          return {
+            description: it.description,
+            unit: it.unit,
+            quantityStr: isTime ? formatTimeQuantity(it.quantityMicros) : formatQuantity(it.quantityMicros),
+            unitPriceStr: (it.unitPriceCents / 100).toFixed(2).replace('.', ','),
+          };
+        })
       );
     }
   }, [invoiceDetail, isOpen]);
 
-  // Realaus laiko sumos
+  // Realaus laiko eilučių ir sumų skaičiavimas
   const calculatedItems = items.map((it) => {
-    let qtyMicros = 1000000;
+    let qtyMicros: number | null = null;
+    let quantityError: string | null = null;
     try {
-      qtyMicros = parseQuantityMicros(it.quantityStr);
-    } catch (_) {}
+      const isTime = it.unit.toLowerCase().startsWith('val') || it.unit.toLowerCase() === 'h' || it.unit.toLowerCase() === 'h.';
+      qtyMicros = isTime ? parseTimeQuantityMicros(it.quantityStr) : parseQuantityMicros(it.quantityStr);
+    } catch (error) {
+      quantityError = error instanceof Error ? error.message : 'Neteisingas kiekis';
+    }
 
-    let priceCents = 0;
+    let priceCents: number | null = null;
+    let priceError: string | null = null;
     try {
       priceCents = parseMoneyCents(it.unitPriceStr);
-    } catch (_) {}
+    } catch (error) {
+      priceError = error instanceof Error ? error.message : 'Neteisinga kaina';
+    }
 
-    return calculateLine(qtyMicros, priceCents);
+    return {
+      calc: qtyMicros === null || priceCents === null ? null : calculateLine(qtyMicros, priceCents),
+      quantityError,
+      priceError,
+    };
   });
 
-  const totals = calculateDocumentTotals(calculatedItems);
+  const hasItemErrors = calculatedItems.some((item) => item.quantityError || item.priceError);
+  const totals = calculateDocumentTotals(calculatedItems.flatMap((item) => (item.calc ? [item.calc] : [])));
 
   const updateItem = (index: number, field: keyof EditableCreditItem, value: any) => {
     setItems((prev) => {
       const next = [...prev];
-      next[index] = { ...next[index], [field]: value };
+      const currentItem = { ...next[index], [field]: value };
+
+      if (field === 'unit') {
+        const wasTime = next[index].unit.toLowerCase().startsWith('val') || next[index].unit.toLowerCase() === 'h' || next[index].unit.toLowerCase() === 'h.';
+        const isTime = typeof value === 'string' && (value.toLowerCase().startsWith('val') || value.toLowerCase() === 'h' || value.toLowerCase() === 'h.');
+        if (isTime && !wasTime) {
+          try {
+            currentItem.quantityStr = formatTimeQuantity(parseQuantityMicros(currentItem.quantityStr));
+          } catch (_) {}
+        } else if (!isTime && wasTime) {
+          try {
+            currentItem.quantityStr = formatQuantity(parseTimeQuantityMicros(currentItem.quantityStr));
+          } catch (_) {}
+        }
+      }
+
+      next[index] = currentItem;
       return next;
     });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (hasItemErrors) {
+      toast.error('Klaida', 'Ištaisykite klaidas prekėse/paslaugose');
+      return;
+    }
 
     if (!seriesId) {
       toast.error('Klaida', 'Nepasirinkta kreditinių sąskaitų serija');
@@ -108,16 +146,22 @@ export function CreditNoteModal({
       return;
     }
 
-    const itemInputs: InvoiceItemInput[] = items.map((it, idx) => {
-      const calc = calculatedItems[idx];
-      return {
+    const itemInputs: InvoiceItemInput[] = [];
+    for (let idx = 0; idx < items.length; idx++) {
+      const it = items[idx];
+      const calc = calculatedItems[idx]?.calc;
+      if (!calc) {
+        toast.error('Klaida', 'Ištaisykite klaidas prekėse/paslaugose');
+        return;
+      }
+      itemInputs.push({
         id: null,
         description: it.description.trim() || 'Kredituojama pozicija',
         unit: it.unit.trim() || 'vnt.',
         quantityMicros: calc.quantityMicros,
         unitPriceCents: calc.unitPriceCents,
-      };
-    });
+      });
+    }
 
     try {
       setIsSaving(true);
@@ -213,7 +257,10 @@ export function CreditNoteModal({
               </thead>
               <tbody className="divide-y">
                 {items.map((item, idx) => {
-                  const calc = calculatedItems[idx];
+                  const { calc, quantityError, priceError } = calculatedItems[idx];
+                  const isTime = item.unit.toLowerCase().startsWith('val') || item.unit.toLowerCase() === 'h' || item.unit.toLowerCase() === 'h.';
+                  const quantityErrorId = `credit-item-${idx}-quantity-error`;
+                  const priceErrorId = `credit-item-${idx}-price-error`;
                   return (
                     <tr key={idx} className="hover:bg-muted/20">
                       <td className="p-2 text-muted-foreground text-center">{idx + 1}</td>
@@ -235,18 +282,26 @@ export function CreditNoteModal({
                         <Input
                           value={item.quantityStr}
                           onChange={(e) => updateItem(idx, 'quantityStr', e.target.value)}
-                          className="h-7 text-right font-mono"
+                          placeholder={isTime ? '10:44' : '1'}
+                          aria-invalid={Boolean(quantityError)}
+                          aria-describedby={quantityError ? quantityErrorId : undefined}
+                          className="h-7 text-right font-mono aria-[invalid=true]:border-destructive"
                         />
+                        {quantityError && <p id={quantityErrorId} className="mt-1 text-[10px] text-destructive">{quantityError}</p>}
+                        {isTime && !quantityError && <p className="mt-1 text-[10px] text-muted-foreground">Formatas: HH:MM</p>}
                       </td>
                       <td className="p-2">
                         <Input
                           value={item.unitPriceStr}
                           onChange={(e) => updateItem(idx, 'unitPriceStr', e.target.value)}
-                          className="h-7 text-right font-mono"
+                          aria-invalid={Boolean(priceError)}
+                          aria-describedby={priceError ? priceErrorId : undefined}
+                          className="h-7 text-right font-mono aria-[invalid=true]:border-destructive"
                         />
+                        {priceError && <p id={priceErrorId} className="mt-1 text-[10px] text-destructive">{priceError}</p>}
                       </td>
                       <td className="p-2 text-right font-mono font-semibold text-destructive">
-                        -{formatMoneyEur(calc.totalCents)}
+                        {calc ? `-${formatMoneyEur(calc.totalCents)}` : '—'}
                       </td>
                     </tr>
                   );
@@ -266,7 +321,12 @@ export function CreditNoteModal({
           <Button type="button" variant="outline" size="sm" onClick={onClose}>
             Atšaukti
           </Button>
-          <Button type="submit" variant="destructive" size="sm" disabled={isSaving || totals.totalCents <= 0}>
+          <Button
+            type="submit"
+            variant="destructive"
+            size="sm"
+            disabled={isSaving || hasItemErrors || totals.totalCents <= 0}
+          >
             <FileMinus className="h-4 w-4 mr-1.5" />
             {isSaving ? 'Išrašoma...' : 'Išrašyti kreditinę sąskaitą'}
           </Button>

@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { calculateIvTaxes } from './taxes';
+import {
+  calculateIvTaxes,
+  getTaxRules,
+  TAX_2026,
+  TAX_RULES_BY_YEAR,
+} from './taxes';
 
 describe('Lithuanian 2026 IV Tax Calculations', () => {
   it('matches the exact example for 42 000 € gross revenue', () => {
@@ -90,7 +95,46 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
     expect(psdExempt.psdCents).toBe(0);
   });
 
-  it('switches progressive GPM rates exactly at 36 and 60 VDU', () => {
+  it('calculates proportional GPM on IV when taxable profit > 42 500 € with other progressive income (VMI case)', () => {
+    // VMI official case:
+    // IV taxable profit = 45 000.00 €, other income = 60 000.00 € (total 105 000.00 €).
+    // Result: 44 481.84 € at 20% + 518.16 € at 25% = 9 025.91 € GPM on IV (902591 cents).
+    // 64 285.71 € revenue -> 30% expenses (19 285.71 €) -> 45 000.00 € profit.
+    const res = calculateIvTaxes(64_285_71, {
+      otherProgressiveIncomeCents: 60_000_00,
+    });
+
+    expect(res.taxableProfitCents).toBe(45_000_00);
+    expect(res.gpmCents).toBe(9025_91);
+  });
+
+  it('taxes entire IV profit at 20% when profit > 42 500 € but total income <= 36 VDU', () => {
+    // 71 428.57 € revenue -> 50 000.00 € profit.
+    // other income = 20 000.00 € -> total progressive = 70 000.00 € <= 83 237.40 € (36 VDU).
+    // All 50 000.00 € taxed at 20% = 10 000.00 € GPM.
+    const res = calculateIvTaxes(71_428_57, {
+      otherProgressiveIncomeCents: 20_000_00,
+    });
+
+    expect(res.taxableProfitCents).toBe(50_000_00);
+    expect(res.gpmCents).toBe(10_000_00);
+  });
+
+  it('calculates GPM for tier 3 when total income > 60 VDU', () => {
+    // 114 285.71 € revenue -> 80 000.00 € profit.
+    // other income = 80 000.00 € -> total progressive = 160 000.00 € (> 138 729.00 €).
+    // ivExcess = 37 500.00 €.
+    // ivInTier3 = 4 985.39 € (32%), ivInTier2 = 13 005.84 € (25%), ivInTier1 = 62 008.77 € (20%).
+    // GPM = 17 248.53 € (1724853 cents).
+    const res = calculateIvTaxes(114_285_71, {
+      otherProgressiveIncomeCents: 80_000_00,
+    });
+
+    expect(res.taxableProfitCents).toBe(80_000_00);
+    expect(res.gpmCents).toBe(17248_53);
+  });
+
+  it('switches progressive GPM rates exactly at 36 and 60 VDU with zero other income', () => {
     // The revenue values below yield the stated profit exactly after 30% expenses.
     const at36Vdu = calculateIvTaxes(118_910_57, {
       otherProgressiveIncomeCents: 0,
@@ -101,7 +145,7 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
     expect(at36Vdu.taxableProfitCents).toBe(83_237_40);
     expect(at36Vdu.gpmCents).toBe(16_647_48);
     expect(above36Vdu.taxableProfitCents).toBe(83_238_40);
-    expect(above36Vdu.gpmCents).toBe(16_647_73); // additional 1 € at 25%
+    expect(above36Vdu.gpmCents).toBe(16_647_70);
 
     const at60Vdu = calculateIvTaxes(198_184_28, {
       otherProgressiveIncomeCents: 0,
@@ -110,9 +154,9 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
       otherProgressiveIncomeCents: 0,
     });
     expect(at60Vdu.taxableProfitCents).toBe(138_729_00);
-    expect(at60Vdu.gpmCents).toBe(30_520_38);
+    expect(at60Vdu.gpmCents).toBe(29_670_38);
     expect(above60Vdu.taxableProfitCents).toBe(138_730_00);
-    expect(above60Vdu.gpmCents).toBe(30_520_70); // additional 1 € at 32%
+    expect(above60Vdu.gpmCents).toBe(29_670_67);
   });
 
   it('caps the Sodra base at 43 VDU', () => {
@@ -128,19 +172,37 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
     expect(aboveCap.psdCents).toBe(atCap.psdCents);
   });
 
-  it('includes other progressive income when calculating the IV marginal GPM', () => {
+  it('includes other progressive income when calculating proportional IV GPM', () => {
+    // 100 000 € revenue -> 70 000 € profit
+    // other income = 20 000 € -> total progressive = 90 000 €
+    // ivExcess = 27 500 €
+    // excessTier2 = 6 762.60 €
+    // ivInTier2 = 2 066.35 € at 25% = 516.59 €
+    // ivInTier1 = 67 933.65 € at 20% = 13 586.73 €
+    // GPM = 14 103.32 € (1410332 cents)
     const res = calculateIvTaxes(100_000_00, {
       otherProgressiveIncomeCents: 20_000_00,
     });
 
-    expect(res.gpmCents).toBe(14_338_13);
+    expect(res.gpmCents).toBe(14_103_32);
   });
 
-  it('marks GPM as indeterminate when other progressive income is unknown', () => {
+  it('marks GPM as indeterminate when other progressive income is unknown for profit > 42 500 €', () => {
     const res = calculateIvTaxes(100_000_00);
 
     expect(res.gpmCents).toBeNull();
     expect(res.totalTaxesCents).toBeNull();
     expect(res.netIncomeCents).toBeNull();
+  });
+
+  it('supports multi-year tax rules with getTaxRules and TAX_RULES_BY_YEAR', () => {
+    expect(TAX_RULES_BY_YEAR[2026]).toBe(TAX_2026);
+    expect(getTaxRules(2026)).toBe(TAX_2026);
+    expect(getTaxRules(2027)).toBe(TAX_2026); // fallback to 2026
+    expect(getTaxRules()).toBe(TAX_2026);
+
+    const res2026 = calculateIvTaxes(42_000_00, { taxYear: 2026 });
+    expect(res2026.taxableProfitCents).toBe(29_400_00);
+    expect(res2026.gpmCents).toBe(3312_40);
   });
 });

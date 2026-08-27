@@ -118,6 +118,7 @@ export function formatQuantity(quantityMicros: number | bigint): string {
 export function parseMoneyCents(input: string): number {
   const cleaned = input.trim().replace(/\s/g, '').replace(',', '.');
   if (!cleaned) return 0;
+  if (!/\d/.test(cleaned)) throw new Error('Neteisingas sumos skaičius');
 
   const parts = cleaned.split('.');
   if (parts.length > 2) throw new Error('Neteisingas sumos formatas');
@@ -151,6 +152,7 @@ export function parseMoneyCents(input: string): number {
 export function parseQuantityMicros(input: string): number {
   const cleaned = input.trim().replace(/\s/g, '').replace(',', '.');
   if (!cleaned) return 0;
+  if (!/\d/.test(cleaned)) throw new Error('Neteisingas kiekis');
 
   const parts = cleaned.split('.');
   if (parts.length > 2) throw new Error('Neteisingas kiekio formatas');

@@ -90,6 +90,19 @@ pub fn save_seller(
     conn: &mut Connection,
     req: &SaveSellerProfileRequest,
 ) -> Result<SellerProfile, AppError> {
+    if let Some(ref existing_id) = req.id {
+        match get_seller_by_id(conn, existing_id) {
+            Ok(existing) => {
+                crate::domain::seller::validate_income_recognition_transition(
+                    &existing.income_recognition,
+                    &req.income_recognition,
+                )?;
+            }
+            Err(AppError::NotFound(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+
     let id = req.id.clone().unwrap_or_else(|| Uuid::new_v4().to_string());
     let is_active_int = if req.is_active { 1 } else { 0 };
     let is_health_insured_int = if req.is_health_insured { 1 } else { 0 };

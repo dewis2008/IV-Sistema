@@ -61,8 +61,9 @@ pub fn record_payment(
 
     let effective_total = invoice.total_cents - credited_cents.abs();
     let remaining_cents = effective_total - invoice.paid_cents;
+    let max_refundable = invoice.paid_cents;
 
-    validate_payment(req.amount_cents, remaining_cents)?;
+    validate_payment(req.amount_cents, remaining_cents, max_refundable)?;
 
     let payment_id = Uuid::new_v4().to_string();
 
@@ -84,13 +85,20 @@ pub fn record_payment(
             ],
         )?;
 
+        let event_type = if req.amount_cents < 0 {
+            "payment_refunded"
+        } else {
+            "payment_recorded"
+        };
+
         let event_id = Uuid::new_v4().to_string();
         tx.execute(
             "INSERT INTO invoice_events (id, invoice_id, event_type, payload_json)
-             VALUES (?1, ?2, 'payment_recorded', ?3)",
+             VALUES (?1, ?2, ?3, ?4)",
             params![
                 event_id,
                 req.invoice_id,
+                event_type,
                 serde_json::json!({
                     "payment_id": payment_id,
                     "amount_cents": req.amount_cents,

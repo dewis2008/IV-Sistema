@@ -33,6 +33,18 @@ pub fn validate_income_recognition(income_recognition: &str) -> Result<(), AppEr
     }
 }
 
+pub fn validate_income_recognition_transition(
+    existing: &str,
+    new_val: &str,
+) -> Result<(), AppError> {
+    if existing == "accrual" && new_val == "cash" {
+        return Err(AppError::Validation(
+            "Pagal VMI taisykles, pradėjus taikyti kaupimo apskaitos principą, grįžti prie pinigų apskaitos principo negalima (GPMĮ 8 str.).".into(),
+        ));
+    }
+    Ok(())
+}
+
 pub fn validate_tax_profile(tax_profile: &TaxProfile) -> Result<(), AppError> {
     if !(0..=12).contains(&tax_profile.minimum_psd_months) {
         return Err(AppError::Validation(
@@ -62,8 +74,17 @@ mod tests {
     }
 
     #[test]
+    fn test_income_recognition_transition_validation() {
+        assert!(validate_income_recognition_transition("cash", "cash").is_ok());
+        assert!(validate_income_recognition_transition("cash", "accrual").is_ok());
+        assert!(validate_income_recognition_transition("accrual", "accrual").is_ok());
+        assert!(validate_income_recognition_transition("accrual", "cash").is_err());
+    }
+
+    #[test]
     fn test_tax_profile_validation() {
         assert!(validate_tax_profile(&TaxProfile::default()).is_ok());
         assert!(validate_tax_profile(&TaxProfile { minimum_psd_months: 13, ..TaxProfile::default() }).is_err());
     }
 }
+

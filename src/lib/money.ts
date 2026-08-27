@@ -124,18 +124,20 @@ export function parseMoneyCents(input: string): number {
 
   const isNegative = parts[0].startsWith('-');
   const wholeStr = parts[0].replace('-', '');
+  if (!/^\d*$/.test(wholeStr)) throw new Error('Neteisingas sumos skaičius');
   const whole = wholeStr ? parseInt(wholeStr, 10) : 0;
   if (isNaN(whole)) throw new Error('Neteisingas sumos skaičius');
 
   let cents = 0;
   if (parts.length === 2) {
     const f = parts[1];
+    if (!/^\d+$/.test(f)) throw new Error('Neteisingi centai');
     if (f.length === 1) {
       cents = parseInt(f, 10) * 10;
     } else if (f.length === 2) {
       cents = parseInt(f, 10);
     } else {
-      cents = parseInt(f.substring(0, 2), 10);
+      throw new Error('Suma gali turėti tik 2 skaitmenis po kablelio');
     }
   }
 
@@ -155,13 +157,17 @@ export function parseQuantityMicros(input: string): number {
 
   const isNegative = parts[0].startsWith('-');
   const wholeStr = parts[0].replace('-', '');
+  if (!/^\d*$/.test(wholeStr)) throw new Error('Neteisingas kiekis');
   const whole = wholeStr ? parseInt(wholeStr, 10) : 0;
   if (isNaN(whole)) throw new Error('Neteisingas kiekis');
 
   let frac = 0;
   if (parts.length === 2) {
-    const f = parts[1].padEnd(6, '0').substring(0, 6);
-    frac = parseInt(f, 10);
+    const f = parts[1];
+    if (f && !/^\d+$/.test(f)) throw new Error('Neteisinga trupmeninė dalis');
+    if (f.length > 6) throw new Error('Kiekis gali turėti ne daugiau kaip 6 skaitmenis po kablelio');
+    frac = parseInt(f || '0', 10);
+    frac *= 10 ** (6 - f.length);
   }
 
   const total = whole * 1_000_000 + frac;

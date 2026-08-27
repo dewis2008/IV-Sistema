@@ -167,7 +167,9 @@ pub fn parse_money_cents(input: &str) -> Result<i64, AppError> {
     let cents: i64 = if parts.len() == 2 {
         let f = parts[1];
         if f.len() == 1 {
-            f.parse::<i64>().unwrap() * 10
+            f.parse::<i64>()
+                .map_err(|_| AppError::Validation("Neteisingi centai".into()))?
+                * 10
         } else if f.len() == 2 {
             f.parse::<i64>().map_err(|_| AppError::Validation("Neteisingi centai".into()))?
         } else {
@@ -349,6 +351,8 @@ mod tests {
         assert_eq!(parse_money_cents("100,50").unwrap(), 10050);
         assert_eq!(parse_money_cents("1 234,56").unwrap(), 123456);
         assert_eq!(parse_money_cents("5").unwrap(), 500);
+        assert!(parse_money_cents("12,999").is_err());
+        assert!(parse_money_cents("12abc").is_err());
     }
 
     #[test]
@@ -360,6 +364,8 @@ mod tests {
         assert_eq!(parse_quantity_micros("1").unwrap(), 1_000_000);
         assert_eq!(parse_quantity_micros("1.5").unwrap(), 1_500_000);
         assert_eq!(parse_quantity_micros("0,123456").unwrap(), 123_456);
+        assert!(parse_quantity_micros("1,1234567").is_err());
+        assert!(parse_quantity_micros("1,2abc").is_err());
     }
 
     #[test]

@@ -51,6 +51,13 @@ describe('Money arithmetic matching IV domain', () => {
     expect(parseQuantityMicros('0,123456')).toBe(123456);
   });
 
+  it('rejects precision that cannot be represented', () => {
+    expect(() => parseMoneyCents('12,999')).toThrow('Suma gali turėti tik 2 skaitmenis po kablelio');
+    expect(() => parseQuantityMicros('1,1234567')).toThrow('Kiekis gali turėti ne daugiau kaip 6 skaitmenis po kablelio');
+    expect(() => parseMoneyCents('12abc')).toThrow('Neteisingas sumos skaičius');
+    expect(() => parseQuantityMicros('1,2abc')).toThrow('Neteisinga trupmeninė dalis');
+  });
+
   it('converts amounts to Lithuanian words', () => {
     expect(amountInWordsLt(0)).toBe('Nulis eurų 00 ct');
     expect(amountInWordsLt(100)).toBe('Vienas euras 00 ct');

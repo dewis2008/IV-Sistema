@@ -199,6 +199,26 @@ pub fn get_report_summary(
     date_to: &str,
 ) -> Result<ReportSummary, AppError> {
     let clean_seller_id = seller_id.filter(|s| !s.trim().is_empty());
+    let tax_year_start = format!("{TAX_YEAR}-01-01");
+    let tax_year_end = format!("{TAX_YEAR}-12-31");
+
+    let tax_year_revenue_cents = if let Some(sid) = clean_seller_id {
+        conn.query_row(
+            "SELECT COALESCE(SUM(total_cents), 0)
+             FROM invoices
+             WHERE status = 'issued' AND issue_date >= ?1 AND issue_date <= ?2 AND seller_profile_id = ?3",
+            params![tax_year_start, tax_year_end, sid],
+            |row| row.get(0),
+        )?
+    } else {
+        conn.query_row(
+            "SELECT COALESCE(SUM(total_cents), 0)
+             FROM invoices
+             WHERE status = 'issued' AND issue_date >= ?1 AND issue_date <= ?2",
+            params![tax_year_start, tax_year_end],
+            |row| row.get(0),
+        )?
+    };
 
     // 1. Mėnesinė pajamų ir surinktų sumų suvestinė
     let (monthly_raw, top_clients) = if let Some(sid) = clean_seller_id {
@@ -342,6 +362,7 @@ pub fn get_report_summary(
     Ok(ReportSummary {
         date_from: date_from.to_string(),
         date_to: date_to.to_string(),
+        tax_year_revenue_cents,
         monthly_breakdown,
         top_clients,
         aging,

@@ -311,4 +311,8 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     let dashboard = get_dashboard_summary(&conn, Some(&seller.id)).unwrap();
     assert_eq!(dashboard.total_revenue_cents, 137500);
     assert_eq!(dashboard.tax_year_revenue_cents, 50000);
+
+    // Ataskaitos laikotarpis neturi pakeisti metinės mokesčių bazės.
+    let report = get_report_summary(&conn, Some(&seller.id), "2026-08-01", "2026-08-31").unwrap();
+    assert_eq!(report.tax_year_revenue_cents, 50000);
 }

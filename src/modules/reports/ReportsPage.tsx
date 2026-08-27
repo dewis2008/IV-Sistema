@@ -51,13 +51,10 @@ export function ReportsPage() {
     'Surinkta (€)': m.collectedCents / 100,
   }));
 
-  // Apskaičiuojame pasirinkto laikotarpio bendrą apyvartą
-  const periodTotalRevenueCents = (summary?.monthlyBreakdown || []).reduce(
-    (acc, cur) => acc + cur.totalCents,
-    0
+  const taxYearTaxes = calculateIvTaxes(
+    summary?.taxYearRevenueCents || 0,
+    activeSeller?.isHealthInsured ?? true
   );
-
-  const periodTaxes = calculateIvTaxes(periodTotalRevenueCents, activeSeller?.isHealthInsured ?? true);
 
   const setMonthFilter = () => {
     const range = getCurrentMonthRange();
@@ -158,11 +155,11 @@ export function ReportsPage() {
                 Mokesčių ir pajamų į rankas ataskaita (2026 m.)
               </CardTitle>
               <CardDescription className="text-[11px] mt-0.5">
-                Laikotarpio ({dateFrom} &rarr; {dateTo}) mokesčių išklotinė
+                Skaičiuojama nuo visų 2026 m. pajamų; pasirinktas laikotarpis taikomas tik pajamų grafikui ir „Top klientų“ ataskaitai
               </CardDescription>
             </div>
             <Badge variant="outline" className="font-mono text-xs">
-              {periodTaxes.formatted.effectiveTaxRate}
+              {taxYearTaxes.formatted.effectiveTaxRate}
             </Badge>
           </CardHeader>
           <CardContent className="p-0">
@@ -177,13 +174,13 @@ export function ReportsPage() {
               <tbody className="divide-y font-mono">
                 <tr className="hover:bg-muted/20">
                   <td className="p-2.5 font-sans font-medium text-foreground">
-                    Laikotarpio pajamos (Bruto)
+                    2026 m. pajamos (Bruto)
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
                     100%
                   </td>
                   <td className="p-2.5 text-right font-bold text-foreground">
-                    {periodTaxes.formatted.grossRevenue}
+                    {taxYearTaxes.formatted.grossRevenue}
                   </td>
                 </tr>
 
@@ -195,7 +192,7 @@ export function ReportsPage() {
                     30% be kvitų
                   </td>
                   <td className="p-2.5 text-right">
-                    -{periodTaxes.formatted.deductions}
+                    -{taxYearTaxes.formatted.deductions}
                   </td>
                 </tr>
 
@@ -207,7 +204,7 @@ export function ReportsPage() {
                     70% pajamų
                   </td>
                   <td className="p-2.5 text-right font-semibold text-foreground">
-                    {periodTaxes.formatted.taxableProfit}
+                    {taxYearTaxes.formatted.taxableProfit}
                   </td>
                 </tr>
 
@@ -219,7 +216,7 @@ export function ReportsPage() {
                     12.52% (nuo 90% pelno)
                   </td>
                   <td className="p-2.5 text-right text-destructive font-medium">
-                    {periodTaxes.formatted.vsd}
+                    {taxYearTaxes.formatted.vsd}
                   </td>
                 </tr>
 
@@ -231,7 +228,7 @@ export function ReportsPage() {
                     6.98% (nuo 90% pelno)
                   </td>
                   <td className="p-2.5 text-right text-destructive font-medium">
-                    {periodTaxes.formatted.psd}
+                    {taxYearTaxes.formatted.psd}
                   </td>
                 </tr>
 
@@ -240,10 +237,10 @@ export function ReportsPage() {
                     GPM mokestis
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    15% (kreditas: {periodTaxes.formatted.gpmCredit})
+                    15% (kreditas: {taxYearTaxes.formatted.gpmCredit})
                   </td>
                   <td className="p-2.5 text-right text-destructive font-medium">
-                    {periodTaxes.formatted.gpm}
+                    {taxYearTaxes.formatted.gpm}
                   </td>
                 </tr>
 
@@ -255,7 +252,7 @@ export function ReportsPage() {
                     Sodra + VMI
                   </td>
                   <td className="p-2.5 text-right font-bold">
-                    {periodTaxes.formatted.totalTaxes}
+                    {taxYearTaxes.formatted.totalTaxes}
                   </td>
                 </tr>
 
@@ -268,7 +265,7 @@ export function ReportsPage() {
                     Pajamos - Mokesčiai
                   </td>
                   <td className="p-2.5 text-right text-emerald-600 dark:text-emerald-400 font-bold">
-                    {periodTaxes.formatted.netIncome}
+                    {taxYearTaxes.formatted.netIncome}
                   </td>
                 </tr>
               </tbody>

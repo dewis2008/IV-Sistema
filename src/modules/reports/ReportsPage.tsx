@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { formatMoneyEur } from '@/lib/money';
-import { calculateIvTaxes, isTaxYearSupported } from '@/lib/taxes';
+import { calculateIvTaxes, getSupportedTaxYears, isTaxYearSupported } from '@/lib/taxes';
 import { getCurrentYearRange, getCurrentMonthRange } from '@/lib/date';
 import { useToast } from '@/components/ui/toast';
 import { BarChart3, Calculator, Users, Clock, Wallet, AlertTriangle } from 'lucide-react';
@@ -191,12 +191,12 @@ export function ReportsPage() {
                 <AlertTriangle className="h-6 w-6 mx-auto text-amber-500" />
                 <p className="font-semibold">Mokestiniai metai ({currentTaxYear} m.) nepalaikomi</p>
                 <p className="text-muted-foreground text-[11px]">
-                  Sistema palaiko 2025 ir 2026 metų mokesčių taisykles pagal LR teisės aktus.
+                  Sistema palaiko {getSupportedTaxYears().join(', ')} metų mokesčių taisykles pagal LR teisės aktus.
                 </p>
               </div>
             ) : taxYearTaxes && (
               <>
-                {taxYearTaxes.taxableProfitCents > 42_500_00 && currentTaxYear >= 2026 && (
+                {taxYearTaxes.taxableProfitCents > 42_500_00 && (
                   <div className="bg-muted/10 p-3 border-b flex flex-wrap items-center gap-2 text-xs">
                     <label htmlFor="report-other-progressive-income" className="font-semibold text-muted-foreground">
                       Kitos metinės progresinės pajamos (€):
@@ -294,13 +294,9 @@ export function ReportsPage() {
                         GPM mokestis
                       </td>
                       <td className="p-2.5 text-center text-muted-foreground font-sans">
-                        {currentTaxYear >= 2026
-                          ? (taxYearTaxes.taxableProfitCents > 42_500_00
-                              ? '20 / 25 / 32 % nuo bendros metinės pajamų bazės'
-                              : `20 % bazinis tarifas − pajamų mokesčio kreditas (${taxYearTaxes.formatted.gpmCredit})`)
-                          : (taxYearTaxes.taxableProfitCents > 35_000_00
-                              ? '15 % bazinis tarifas'
-                              : `15 % bazinis tarifas − pajamų mokesčio kreditas (${taxYearTaxes.formatted.gpmCredit})`)}
+                        {taxYearTaxes.taxableProfitCents > 42_500_00
+                          ? '20 / 25 / 32 % nuo bendros metinės pajamų bazės'
+                          : `20 % bazinis tarifas − pajamų mokesčio kreditas (${taxYearTaxes.formatted.gpmCredit})`}
                       </td>
                       <td className="p-2.5 text-right text-destructive font-medium">
                         {taxYearTaxes.formatted.gpm}

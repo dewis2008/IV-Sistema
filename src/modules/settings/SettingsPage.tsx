@@ -157,6 +157,9 @@ export function SettingsPage() {
         <p className="text-xs text-muted-foreground">
           Pardavėjo rekvizitai, serijos ir šifruotos atsarginės kopijos
         </p>
+        <p role="note" className="mt-2 text-xs text-muted-foreground">
+          Programa PVM apskaitos, PVM skaičiavimo ir PVM registracijos prievolių vertinimo nepalaiko.
+        </p>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>

@@ -4,15 +4,14 @@ export interface TaxYearRules {
   year: number;
   // GPM credit limits
   GPM_CREDIT_LIMIT_1: bigint; // €20,000.00
-  GPM_CREDIT_LIMIT_2: bigint; // 2025: €35,000.00, 2026: €42,500.00
+  GPM_CREDIT_LIMIT_2: bigint; // €42,500.00
 
-  // Progressive taxation (2026+)
-  progressiveTaxation: boolean;
+  // Progressive taxation thresholds
   VDU_36: bigint; // 83,237.40 € in 2026
   VDU_60: bigint; // 138,729.00 € in 2026
 
   // Standard GPM base rate when > credit limit (basis points)
-  GPM_BASE_RATE_BP: bigint; // 2025: 1500n (15%), 2026: 2000n (20%)
+  GPM_BASE_RATE_BP: bigint; // 2000n (20%)
 
   // Sodra base & contribution rates (basis points: 10000 = 100%)
   SODRA_BASE_PERCENT_BP: bigint; // 90.00%
@@ -22,36 +21,18 @@ export interface TaxYearRules {
   PSD_BP: bigint;                // 6.98%
 
   // Minimums
-  MMA: bigint;                  // 2025: 1_038.00 €, 2026: 1_153.00 €
-  PSD_MONTHLY_MIN: bigint;      // 2025: 72.45 €, 2026: 80.48 €
+  MMA: bigint;                  // 1_153.00 €
+  PSD_MONTHLY_MIN: bigint;      // 80.48 €
 
   // 43 VDU max base
-  SODRA_MAX_BASE: bigint;       // 2025: 88,188.30 €, 2026: 99,422.45 €
+  SODRA_MAX_BASE: bigint;       // 99,422.45 €
 }
-
-export const TAX_2025: TaxYearRules = {
-  year: 2025,
-  GPM_CREDIT_LIMIT_1: 20_000_00n, // €20,000.00
-  GPM_CREDIT_LIMIT_2: 35_000_00n, // €35,000.00
-  progressiveTaxation: false,
-  VDU_36: 0n,
-  VDU_60: 0n,
-  GPM_BASE_RATE_BP: 1500n, // 15.00%
-  SODRA_BASE_PERCENT_BP: 9000n, // 90.00%
-  VSD_BP: 1252n,               // 12.52%
-  VSD_WITH_PENSION_BP: 1552n,  // 15.52%
-  PSD_BP: 698n,                // 6.98%
-  MMA: 1_038_00n,              // 1 038.00 €
-  PSD_MONTHLY_MIN: 72_45n,     // 72.45 € (6.98% * 1038 €)
-  SODRA_MAX_BASE: 88_188_30n,  // 88 188.30 €
-};
 
 export const TAX_2026: TaxYearRules = {
   year: 2026,
   // GPM
   GPM_CREDIT_LIMIT_1: 20_000_00n, // €20,000.00
   GPM_CREDIT_LIMIT_2: 42_500_00n, // €42,500.00
-  progressiveTaxation: true,
   // 2026 progressive GPM thresholds
   VDU_36: 83_237_40n,
   VDU_60: 138_729_00n,
@@ -72,7 +53,6 @@ export const TAX_2026: TaxYearRules = {
 };
 
 export const TAX_RULES_BY_YEAR: Record<number, TaxYearRules> = {
-  2025: TAX_2025,
   2026: TAX_2026,
 };
 
@@ -258,19 +238,7 @@ function calculateGpm(
     };
   }
 
-  // When taxable profit > rules.GPM_CREDIT_LIMIT_2
-  if (!rules.progressiveTaxation) {
-    // For non-progressive years (e.g. 2025): flat base rate applies (15%)
-    const amount = percentBp(p, baseRateBp);
-    return {
-      amount,
-      mode: 'credit',
-      exact: true,
-      creditAmount: 0n,
-    };
-  }
-
-  // When IV taxable profit > rules.GPM_CREDIT_LIMIT_2 in progressive system (2026+)
+  // When IV taxable profit exceeds the credit limit, apply progressive GPM rates.
   if (params.otherProgressiveIncomeCents === undefined) {
     return {
       amount: null,

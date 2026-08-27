@@ -32,7 +32,7 @@ export function calculateLineSubtotal(
 }
 
 /**
- * Apskaičiuoja visus vienos eilutės dydžius (be PVM)
+ * Apskaičiuoja vienos eilutės sumą.
  */
 export function calculateLine(
   quantityMicros: number,

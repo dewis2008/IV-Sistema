@@ -69,6 +69,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0011_tax_profile",
         sql: include_str!("../../migrations/0011_tax_profile.sql"),
     },
+    Migration {
+        version: 12,
+        name: "0012_harden_document_series",
+        sql: include_str!("../../migrations/0012_harden_document_series.sql"),
+    },
 ];
 
 fn compute_checksum(sql: &str) -> String {
@@ -114,14 +119,28 @@ pub fn run_migrations(conn: &mut Connection) -> Result<(), AppError> {
             continue;
         }
 
-        // Vykdome migraciją atominėje transakcijoje
-        let tx = conn.transaction()?;
-        tx.execute_batch(migration.sql)?;
-        tx.execute(
-            "INSERT INTO schema_migrations (version, name, checksum) VALUES (?1, ?2, ?3)",
-            params![migration.version, migration.name, checksum],
-        )?;
-        tx.commit()?;
+        // 0012 perkuria FK nurodomą lentelę, todėl FK tik šios migracijos metu išjungiami.
+        let disables_foreign_keys = migration.version == 12;
+        if disables_foreign_keys {
+            conn.execute_batch("PRAGMA foreign_keys = OFF")?;
+        }
+
+        let result: Result<(), AppError> = (|| {
+            // Vykdome migraciją atominėje transakcijoje
+            let tx = conn.transaction()?;
+            tx.execute_batch(migration.sql)?;
+            tx.execute(
+                "INSERT INTO schema_migrations (version, name, checksum) VALUES (?1, ?2, ?3)",
+                params![migration.version, migration.name, checksum],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })();
+
+        if disables_foreign_keys {
+            conn.execute_batch("PRAGMA foreign_keys = ON")?;
+        }
+        result?;
     }
 
     Ok(())
@@ -151,10 +170,36 @@ mod tests {
         run_migrations(&mut conn).unwrap();
 
         let ver = get_current_schema_version(&conn).unwrap();
-        assert_eq!(ver, 11);
+        assert_eq!(ver, 12);
 
         // Pakartotinis paleidimas yra idempotentinis
         assert!(run_migrations(&mut conn).is_ok());
+    }
+
+    #[test]
+    fn test_document_series_constraints_reject_invalid_values() {
+        let mut conn = open_in_memory().unwrap();
+        run_migrations(&mut conn).unwrap();
+        conn.execute(
+            "INSERT INTO seller_profiles (id, name, code, address, email, phone, iban, bank_name)
+             VALUES ('seller-1', 'Pardavėjas', '123456789', 'Adresas 1', 'seller@test.lt', '+37060000000', 'LT123', 'Bankas')",
+            [],
+        )
+        .unwrap();
+
+        for (id, doc_type, next_number, digit_count) in [
+            ("bad-number", "invoice", -10, 4),
+            ("bad-digits", "invoice", 1, 11),
+            ("bad-type", "other", 1, 4),
+        ] {
+            assert!(conn
+                .execute(
+                    "INSERT INTO document_series (id, seller_profile_id, doc_type, series, next_number, digit_count)
+                     VALUES (?1, 'seller-1', ?2, ?1, ?3, ?4)",
+                    params![id, doc_type, next_number, digit_count],
+                )
+                .is_err());
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@
    - Griežta CSP politika blokuoja bet kokias išorines tinklo užklausas.
 2. **Tikslioji Sveikųjų Skaičių Aritmetika (Integer Math)**:
    - Piniginės sumos saugomos `i64` centais Rust pusėje ir `bigint` / decimal-string TypeScript pusėje.
-   - Programa skirta ne PVM mokėtojams (individualiai veiklai pagal pažymą iki 45 000 € / 12 mėn. VMI ribos).
+   - Eilutės suma yra kiekio ir vieneto kainos sandauga, o sąskaitos suma – visų eilučių suma.
    - Kiekiai saugomi mikrovienetais (`quantity_micros`, $1\,000\,000 = 1$ vnt.).
    - Suapvalinimas: *half-up* iki cento kiekvienai eilutei, tada sumuojama.
 3. **Nekintamumo Garantija (*Immutability Guarantee*)**:

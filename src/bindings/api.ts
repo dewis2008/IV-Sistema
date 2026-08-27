@@ -133,7 +133,6 @@ export interface Invoice {
   originalInvoiceId?: string | null;
   sellerSnapshotJson?: string | null;
   clientSnapshotJson?: string | null;
-  taxSnapshotJson?: string | null;
   canonicalHash?: string | null;
   generatorVersion?: string | null;
   createdAt: string;

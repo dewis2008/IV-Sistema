@@ -592,7 +592,7 @@ pub fn issue_invoice(
         .map_err(|_| AppError::Validation("Dokumentų serija nerasta, yra neaktyvi arba netinkamo tipo sąskaitai".into()))?
     };
 
-    let full_number = format_invoice_number(&series_code, next_number, digit_count);
+    let full_number = format_invoice_number(&series_code, next_number, digit_count)?;
 
     tx.execute(
         "UPDATE document_series SET next_number = next_number + 1 WHERE id = ?1",
@@ -732,7 +732,7 @@ pub fn create_credit_note(
         .map_err(|_| AppError::Validation("Kreditinių sąskaitų serija nerasta, yra neaktyvi arba netinkamo tipo".into()))?
     };
 
-    let full_number = format_invoice_number(&series_code, next_number, digit_count);
+    let full_number = format_invoice_number(&series_code, next_number, digit_count)?;
 
     tx.execute(
         "UPDATE document_series SET next_number = next_number + 1 WHERE id = ?1",

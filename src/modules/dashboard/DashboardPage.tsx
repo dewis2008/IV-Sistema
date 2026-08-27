@@ -278,7 +278,7 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
               />
               <span className="text-muted-foreground">VSD pirmųjų metų lengvata</span>
             </label>
-            {taxBreakdown.taxableProfitCents > 42_500_00 && currentTaxYear >= 2026 && (
+            {taxBreakdown.taxableProfitCents > 42_500_00 && (
               <label className="flex items-center gap-1.5 whitespace-nowrap">
                 <span className="font-semibold text-muted-foreground">Kitos metinės progresinės pajamos (€):</span>
                 <input
@@ -375,13 +375,9 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
                     GPM (Gyventojų pajamų mokestis)
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    {currentTaxYear >= 2026
-                      ? (taxBreakdown.taxableProfitCents > 42_500_00
-                          ? '20 / 25 / 32 % nuo bendros metinės pajamų bazės'
-                          : `20 % bazinis tarifas − pajamų mokesčio kreditas (${taxBreakdown.formatted.gpmCredit})`)
-                      : (taxBreakdown.taxableProfitCents > 35_000_00
-                          ? '15 % bazinis tarifas'
-                          : `15 % bazinis tarifas − pajamų mokesčio kreditas (${taxBreakdown.formatted.gpmCredit})`)}
+                    {taxBreakdown.taxableProfitCents > 42_500_00
+                      ? '20 / 25 / 32 % nuo bendros metinės pajamų bazės'
+                      : `20 % bazinis tarifas − pajamų mokesčio kreditas (${taxBreakdown.formatted.gpmCredit})`}
                   </td>
                   <td className="p-2.5 text-right text-destructive font-medium">
                     {taxBreakdown.formatted.gpm}

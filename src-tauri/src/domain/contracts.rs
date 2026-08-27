@@ -133,6 +133,8 @@ pub struct Invoice {
     pub subtotal_cents: i64,
     pub total_cents: i64,
     pub paid_cents: i64,
+    /// Išrašytų susietų kreditinių suma. Ji nėra bankinis mokėjimas, tačiau dengia originalios sąskaitos likutį.
+    pub credited_cents: i64,
     pub payment_status: String, // "unpaid" | "partial" | "paid" | "overdue" | "credited"
     pub notes: Option<String>,
     pub payment_terms: Option<String>,
@@ -229,7 +231,7 @@ pub struct InvoiceFilterQuery {
     pub seller_profile_id: Option<String>,
     pub client_id: Option<String>,
     pub status: Option<String>, // "all" | "draft" | "issued"
-    pub payment_status: Option<String>, // "all" | "unpaid" | "partial" | "paid" | "overdue"
+    pub payment_status: Option<String>, // "all" | "unpaid" | "partial" | "paid" | "overdue" | "credited"
     pub kind: Option<String>,   // "all" | "invoice" | "credit_note"
     pub date_from: Option<String>,
     pub date_to: Option<String>,

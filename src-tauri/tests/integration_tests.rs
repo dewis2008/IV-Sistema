@@ -4,9 +4,10 @@ use iv_sistema_lib::db::connection::open_connection;
 use iv_sistema_lib::db::migrations::run_migrations;
 use iv_sistema_lib::db::repositories::client_repo::save_client;
 use iv_sistema_lib::db::repositories::invoice_repo::{
-    create_credit_note, get_invoice_detail, issue_invoice, save_draft,
+    create_credit_note, get_invoice_detail, issue_invoice, list_invoices, save_draft,
 };
 use iv_sistema_lib::db::repositories::payment_repo::{record_payment, reverse_payment};
+use iv_sistema_lib::db::repositories::report_repo::{get_dashboard_summary, get_report_summary};
 use iv_sistema_lib::db::repositories::seller_repo::save_seller;
 use iv_sistema_lib::db::repositories::series_repo::list_series;
 use iv_sistema_lib::domain::contracts::{
@@ -75,7 +76,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
             series_id: Some(series.id.clone()),
             issue_date: "2026-08-26".into(),
             service_date: "2026-08-26".into(),
-            due_date: "2026-09-09".into(),
+            due_date: "2000-01-01".into(),
             notes: Some("Ačiū už bendradarbiavimą".into()),
             payment_terms: Some("Pavedimu".into()),
             items: vec![
@@ -131,7 +132,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
 
     let detail_after_p1 = get_invoice_detail(&conn, &issued.invoice.id).unwrap();
     assert_eq!(detail_after_p1.invoice.paid_cents, 30000);
-    assert_eq!(detail_after_p1.invoice.payment_status, "partial");
+    assert_eq!(detail_after_p1.invoice.payment_status, "overdue");
 
     // 8. Atšaukiame mokėjimą (reversas)
     let _reversal = reverse_payment(
@@ -145,7 +146,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
 
     let detail_after_rev = get_invoice_detail(&conn, &issued.invoice.id).unwrap();
     assert_eq!(detail_after_rev.invoice.paid_cents, 0);
-    assert_eq!(detail_after_rev.invoice.payment_status, "unpaid");
+    assert_eq!(detail_after_rev.invoice.payment_status, "overdue");
 
     // 9. Išrašome kreditinę sąskaitą
     let credit_doc = create_credit_note(
@@ -159,7 +160,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
                 id: None,
                 description: "Programavimo paslaugų atšaukimas".into(),
                 unit: "val.".into(),
-                quantity_micros: 2_000_000, // 2 val.
+                quantity_micros: 13_200_000, // 660.00 € – padengia visą originalą
                 unit_price_cents: 5000,
             }],
         },
@@ -169,7 +170,45 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     assert_eq!(credit_doc.invoice.status, "issued");
     assert_eq!(credit_doc.invoice.kind, "credit_note");
     assert_eq!(credit_doc.invoice.full_number.as_deref(), Some("KS-0001"));
-    assert_eq!(credit_doc.invoice.total_cents, -10000); // -100.00 €
+    assert_eq!(credit_doc.invoice.total_cents, -66000); // -660.00 €
+
+    // Visiškai sukredituota pradelsta SF nebeturi būti rodoma kaip skola jokioje suvestinėje.
+    let settled_detail = get_invoice_detail(&conn, &issued.invoice.id).unwrap();
+    assert_eq!(settled_detail.invoice.paid_cents, 0);
+    assert_eq!(settled_detail.invoice.credited_cents, 66000);
+    assert_eq!(settled_detail.invoice.payment_status, "credited");
+
+    let overdue_list = list_invoices(
+        &conn,
+        &iv_sistema_lib::domain::contracts::InvoiceFilterQuery {
+            seller_profile_id: Some(seller.id.clone()),
+            client_id: None,
+            status: Some("issued".into()),
+            payment_status: Some("overdue".into()),
+            kind: Some("invoice".into()),
+            date_from: None,
+            date_to: None,
+            search: None,
+            sort_by: None,
+            sort_direction: None,
+            page: Some(1),
+            page_size: Some(10),
+        },
+    )
+    .unwrap();
+    assert!(overdue_list.invoices.is_empty());
+    assert_eq!(overdue_list.total_count, 0);
+
+    let dashboard = get_dashboard_summary(&conn, Some(&seller.id)).unwrap();
+    assert_eq!(dashboard.outstanding_cents, 0);
+    assert_eq!(dashboard.overdue_cents, 0);
+    assert_eq!(dashboard.overdue_count, 0);
+
+    let report = get_report_summary(&conn, Some(&seller.id), "2000-01-01", "2099-12-31").unwrap();
+    assert_eq!(report.aging.total_outstanding_cents, 0);
+    assert_eq!(report.aging.overdue_30_cents, 0);
+    assert_eq!(report.aging.overdue_60_cents, 0);
+    assert_eq!(report.aging.overdue_90_plus_cents, 0);
 
     // 10. Tikriname serijos tipo validaciją (SF negalima išrašyti su KS serija)
     let bad_series_draft = save_draft(
@@ -181,7 +220,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
             series_id: Some(credit_series.id.clone()),
             issue_date: "2026-08-26".into(),
             service_date: "2026-08-26".into(),
-            due_date: "2026-09-09".into(),
+            due_date: "2000-01-01".into(),
             notes: None,
             payment_terms: None,
             items: vec![InvoiceItemInput {
@@ -218,13 +257,13 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     assert_eq!(issued_detail.client.unwrap().name, "UAB Verslas", "Išrašytos sąskaitos pirkėjas turi likti nepakitęs iš snapshot");
 
     // 12. Tikriname list_invoices SQL filtravimą pagal payment_status
-    let unpaid_list = iv_sistema_lib::db::repositories::invoice_repo::list_invoices(
+    let credited_list = list_invoices(
         &conn,
         &iv_sistema_lib::domain::contracts::InvoiceFilterQuery {
             seller_profile_id: Some(seller.id.clone()),
             client_id: None,
             status: Some("issued".into()),
-            payment_status: Some("unpaid".into()),
+            payment_status: Some("credited".into()),
             kind: None,
             date_from: None,
             date_to: None,
@@ -236,8 +275,8 @@ fn test_complete_invoice_lifecycle_and_triggers() {
         },
     )
     .unwrap();
-    assert_eq!(unpaid_list.invoices.len(), 1);
-    assert_eq!(unpaid_list.total_count, 1);
+    assert_eq!(credited_list.invoices.len(), 2);
+    assert_eq!(credited_list.total_count, 2);
 
     // 13. Tikriname šifruotos atsarginės kopijos sukūrimą ir atstatymą
     let pdf_dir = dir.path().join("pdfs");

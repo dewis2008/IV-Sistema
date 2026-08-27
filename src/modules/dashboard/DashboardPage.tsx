@@ -425,6 +425,8 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
                             ? 'success'
                             : inv.paymentStatus === 'overdue'
                             ? 'destructive'
+                            : inv.paymentStatus === 'credited'
+                            ? 'muted'
                             : 'outline'
                         }
                       >
@@ -432,6 +434,8 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
                           ? 'Apmokėta'
                           : inv.paymentStatus === 'overdue'
                           ? 'Pradelsta'
+                          : inv.paymentStatus === 'credited'
+                          ? 'Kredituota'
                           : 'Neapmokėta'}
                       </Badge>
                     </div>

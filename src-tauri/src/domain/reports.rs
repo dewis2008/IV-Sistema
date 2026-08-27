@@ -15,7 +15,7 @@ pub fn calculate_aging_buckets(
             continue;
         }
 
-        let outstanding = inv.total_cents - inv.paid_cents;
+        let outstanding = inv.total_cents - inv.paid_cents - inv.credited_cents;
         if outstanding <= 0 {
             continue;
         }

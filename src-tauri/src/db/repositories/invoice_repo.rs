@@ -117,22 +117,33 @@ pub fn list_invoices(
                    i.updated_at, i.issued_at,
                    c.name AS client_name,
                    COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) AS paid_cents,
-                   CASE
-                       WHEN i.kind = 'credit_note' THEN 'credited'
-                       WHEN i.status = 'draft' THEN 'unpaid'
-                       WHEN (COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) >= i.total_cents AND i.total_cents > 0) THEN 'paid'
-                       WHEN i.due_date < ?{today_idx} THEN 'overdue'
-                       WHEN (COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) > 0) THEN 'partial'
-                       ELSE 'unpaid'
-                   END AS payment_status
+                   COALESCE((
+                       SELECT -SUM(credit.total_cents)
+                       FROM invoices credit
+                       WHERE credit.original_invoice_id = i.id
+                         AND credit.kind = 'credit_note'
+                         AND credit.status = 'issued'
+                   ), 0) AS credited_cents
             FROM invoices i
             JOIN clients c ON i.client_id = c.id
+        ), calculated_invoices AS (
+            SELECT *,
+                   CASE
+                       WHEN kind = 'credit_note' THEN 'credited'
+                       WHEN status = 'draft' THEN 'unpaid'
+                       WHEN (paid_cents + credited_cents >= total_cents AND total_cents > 0)
+                           THEN CASE WHEN credited_cents > 0 AND paid_cents = 0 THEN 'credited' ELSE 'paid' END
+                       WHEN due_date < ?{today_idx} THEN 'overdue'
+                       WHEN (paid_cents + credited_cents > 0) THEN 'partial'
+                       ELSE 'unpaid'
+                   END AS payment_status
+            FROM enriched_invoices
         )"
     );
 
     let count_sql = format!(
         "{}
-         SELECT COUNT(*) FROM enriched_invoices
+         SELECT COUNT(*) FROM calculated_invoices
          {}",
         base_cte, where_sql
     );
@@ -154,8 +165,8 @@ pub fn list_invoices(
                 subtotal_cents, total_cents, notes, payment_terms,
                 currency, original_invoice_id, seller_snapshot_json, client_snapshot_json,
                 canonical_hash, generator_version, created_at,
-                updated_at, issued_at, paid_cents, payment_status
-         FROM enriched_invoices
+                updated_at, issued_at, paid_cents, credited_cents, payment_status
+         FROM calculated_invoices
          {}
          ORDER BY {} {}
          LIMIT {} OFFSET {}",
@@ -192,7 +203,8 @@ pub fn list_invoices(
                 updated_at: row.get(23)?,
                 issued_at: row.get(24)?,
                 paid_cents: row.get(25)?,
-                payment_status: row.get(26)?,
+                credited_cents: row.get(26)?,
+                payment_status: row.get(27)?,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -213,7 +225,14 @@ pub fn get_invoice_by_id(conn: &Connection, id: &str) -> Result<Invoice, AppErro
                 currency, original_invoice_id, seller_snapshot_json, client_snapshot_json,
                 canonical_hash, generator_version, created_at,
                 updated_at, issued_at,
-                COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = invoices.id), 0) AS paid_cents
+                COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = invoices.id), 0) AS paid_cents,
+                COALESCE((
+                    SELECT -SUM(credit.total_cents)
+                    FROM invoices credit
+                    WHERE credit.original_invoice_id = invoices.id
+                      AND credit.kind = 'credit_note'
+                      AND credit.status = 'issued'
+                ), 0) AS credited_cents
          FROM invoices
          WHERE id = ?1",
     )?;
@@ -226,12 +245,20 @@ pub fn get_invoice_by_id(conn: &Connection, id: &str) -> Result<Invoice, AppErro
             let total_cents: i64 = row.get(13)?;
             let due_date: String = row.get(11)?;
             let paid_cents: i64 = row.get(25)?;
+            let credited_cents: i64 = row.get(26)?;
             let status: String = row.get(5)?;
 
             let payment_status = if status == "draft" {
                 "unpaid".to_string()
             } else {
-                derive_payment_status(&kind, total_cents, paid_cents, &due_date, today)
+                derive_payment_status(
+                    &kind,
+                    total_cents,
+                    paid_cents,
+                    credited_cents,
+                    &due_date,
+                    today,
+                )
             };
 
             Ok(Invoice {
@@ -250,6 +277,7 @@ pub fn get_invoice_by_id(conn: &Connection, id: &str) -> Result<Invoice, AppErro
                 subtotal_cents: row.get(12)?,
                 total_cents,
                 paid_cents,
+                credited_cents,
                 payment_status,
                 notes: row.get(14)?,
                 payment_terms: row.get(15)?,

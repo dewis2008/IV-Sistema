@@ -12,9 +12,17 @@ fn map_invoice_row(row: &Row, today: NaiveDate) -> Result<Invoice, rusqlite::Err
     let total_cents: i64 = row.get(13)?;
     let due_date: String = row.get(11)?;
     let paid_cents: i64 = row.get(25)?;
+    let credited_cents: i64 = row.get(26)?;
     let status: String = row.get(5)?;
 
-    let payment_status = derive_payment_status(&kind, total_cents, paid_cents, &due_date, today);
+    let payment_status = derive_payment_status(
+        &kind,
+        total_cents,
+        paid_cents,
+        credited_cents,
+        &due_date,
+        today,
+    );
 
     Ok(Invoice {
         id: row.get(0)?,
@@ -32,6 +40,7 @@ fn map_invoice_row(row: &Row, today: NaiveDate) -> Result<Invoice, rusqlite::Err
         subtotal_cents: row.get(12)?,
         total_cents,
         paid_cents,
+        credited_cents,
         payment_status,
         notes: row.get(14)?,
         payment_terms: row.get(15)?,
@@ -63,7 +72,14 @@ pub fn get_dashboard_summary(
                     i.currency, i.original_invoice_id, i.seller_snapshot_json, i.client_snapshot_json,
                     i.canonical_hash, i.generator_version, i.created_at,
                     i.updated_at, i.issued_at,
-                    COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) AS paid_cents
+                    COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) AS paid_cents,
+                    COALESCE((
+                        SELECT -SUM(credit.total_cents)
+                        FROM invoices credit
+                        WHERE credit.original_invoice_id = i.id
+                          AND credit.kind = 'credit_note'
+                          AND credit.status = 'issued'
+                    ), 0) AS credited_cents
              FROM invoices i
              WHERE i.status = 'issued' AND i.seller_profile_id = ?1
              ORDER BY i.issue_date DESC, i.created_at DESC",
@@ -89,7 +105,14 @@ pub fn get_dashboard_summary(
                     i.currency, i.original_invoice_id, i.seller_snapshot_json, i.client_snapshot_json,
                     i.canonical_hash, i.generator_version, i.created_at,
                     i.updated_at, i.issued_at,
-                    COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) AS paid_cents
+                    COALESCE((SELECT SUM(amount_cents) FROM payments WHERE invoice_id = i.id), 0) AS paid_cents,
+                    COALESCE((
+                        SELECT -SUM(credit.total_cents)
+                        FROM invoices credit
+                        WHERE credit.original_invoice_id = i.id
+                          AND credit.kind = 'credit_note'
+                          AND credit.status = 'issued'
+                    ), 0) AS credited_cents
              FROM invoices i
              WHERE i.status = 'issued'
              ORDER BY i.issue_date DESC, i.created_at DESC",
@@ -123,7 +146,7 @@ pub fn get_dashboard_summary(
         }
 
         if inv.kind != "credit_note" {
-            let left = inv.total_cents - inv.paid_cents;
+            let left = inv.total_cents - inv.paid_cents - inv.credited_cents;
             if left > 0 {
                 outstanding_cents += left;
                 if inv.payment_status == "overdue" {

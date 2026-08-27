@@ -115,6 +115,7 @@ export interface Invoice {
   subtotalCents: number;
   totalCents: number;
   paidCents: number;
+  creditedCents: number;
   paymentStatus: 'unpaid' | 'partial' | 'paid' | 'overdue' | 'credited';
   notes?: string | null;
   paymentTerms?: string | null;

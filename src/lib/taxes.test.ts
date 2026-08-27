@@ -29,11 +29,27 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
   });
 
   it('calculates Tier 1 (<= 20 000 € profit) GPM accurately', () => {
-    // 20 000 € revenue -> 14 000 € profit
-    const res = calculateIvTaxes(20_000_00);
-    expect(res.taxableProfitCents).toBe(14_000_00);
-    // Galutinis = 700 € (5% nuo 14 000 €)
-    expect(res.gpmCents).toBe(700_00);
+    // 28 571.43 € revenue -> exactly 20 000.00 € profit after rounded 30% expenses.
+    const res = calculateIvTaxes(28_571_43);
+    expect(res.taxableProfitCents).toBe(20_000_00);
+    expect(res.gpmBaseCents).toBe(4_000_00);
+    expect(res.gpmCreditCents).toBe(3_000_00);
+    expect(res.gpmCents).toBe(1_000_00);
+  });
+
+  it('tapers the GPM credit to zero at 42 500 € profit', () => {
+    // 60 714.28 € revenue -> exactly 42 500.00 € profit.
+    const atLimit = calculateIvTaxes(60_714_28);
+    expect(atLimit.taxableProfitCents).toBe(42_500_00);
+    expect(atLimit.gpmBaseCents).toBe(8_500_00);
+    expect(atLimit.gpmCreditCents).toBe(0);
+    expect(atLimit.gpmCents).toBe(8_500_00);
+
+    // 60 714.30 € revenue -> 42 500.01 € profit and no credit remains.
+    const aboveLimit = calculateIvTaxes(60_714_30);
+    expect(aboveLimit.taxableProfitCents).toBe(42_500_01);
+    expect(aboveLimit.gpmCreditCents).toBe(0);
+    expect(aboveLimit.gpmCents).toBe(8_500_00);
   });
 
   it('calculates Tier 3 (> 42 500 € profit) GPM accurately (progressive)', () => {
@@ -50,5 +66,63 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
     // But minimum is 80.48 * 12 = 965.76 €
     const res = calculateIvTaxes(1_000_00, false, 12);
     expect(res.psdCents).toBe(965_76);
+  });
+
+  it('uses the pension accumulation VSD rate and honours VSD/PSD exemptions', () => {
+    const normal = calculateIvTaxes(42_000_00, { psdFullyExempt: true });
+    const withPension = calculateIvTaxes(42_000_00, {
+      pensionAccumulation3Percent: true,
+      psdFullyExempt: true,
+    });
+    const vsdExempt = calculateIvTaxes(42_000_00, {
+      vsdExempt: true,
+    });
+    const psdExempt = calculateIvTaxes(42_000_00, { psdFullyExempt: true });
+
+    expect(normal.vsdCents).toBe(3312_79);
+    expect(withPension.vsdCents).toBe(4106_59);
+    expect(vsdExempt.vsdCents).toBe(0);
+    expect(vsdExempt.psdCents).toBe(1846_91);
+    expect(psdExempt.psdCents).toBe(0);
+  });
+
+  it('switches progressive GPM rates exactly at 36 and 60 VDU', () => {
+    // The revenue values below yield the stated profit exactly after 30% expenses.
+    const at36Vdu = calculateIvTaxes(118_910_57);
+    const above36Vdu = calculateIvTaxes(118_912_00);
+    expect(at36Vdu.taxableProfitCents).toBe(83_237_40);
+    expect(at36Vdu.gpmCents).toBe(16_647_48);
+    expect(above36Vdu.taxableProfitCents).toBe(83_238_40);
+    expect(above36Vdu.gpmCents).toBe(16_647_73); // additional 1 € at 25%
+
+    const at60Vdu = calculateIvTaxes(198_184_28);
+    const above60Vdu = calculateIvTaxes(198_185_71);
+    expect(at60Vdu.taxableProfitCents).toBe(138_729_00);
+    expect(at60Vdu.gpmCents).toBe(30_520_38);
+    expect(above60Vdu.taxableProfitCents).toBe(138_730_00);
+    expect(above60Vdu.gpmCents).toBe(30_520_70); // additional 1 € at 32%
+  });
+
+  it('caps the Sodra base at 43 VDU', () => {
+    // 90% of 110 469.39 € is exactly the 99 422.45 € cap.
+    const atCap = calculateIvTaxes(157_813_41);
+    const aboveCap = calculateIvTaxes(171_428_57);
+
+    expect(atCap.taxableProfitCents).toBe(110_469_39);
+    expect(atCap.sodraBaseCents).toBe(99_422_45);
+    expect(aboveCap.taxableProfitCents).toBe(120_000_00);
+    expect(aboveCap.sodraBaseCents).toBe(99_422_45);
+    expect(aboveCap.vsdCents).toBe(atCap.vsdCents);
+    expect(aboveCap.psdCents).toBe(atCap.psdCents);
+  });
+
+  it('marks GPM as indeterminate when other progressive income must be included', () => {
+    const res = calculateIvTaxes(100_000_00, {
+      hasOtherProgressiveIncome: true,
+    });
+
+    expect(res.gpmCents).toBeNull();
+    expect(res.totalTaxesCents).toBeNull();
+    expect(res.netIncomeCents).toBeNull();
   });
 });

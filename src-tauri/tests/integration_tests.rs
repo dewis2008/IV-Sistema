@@ -148,8 +148,8 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     assert_eq!(detail_after_rev.invoice.paid_cents, 0);
     assert_eq!(detail_after_rev.invoice.payment_status, "overdue");
 
-    // 9. Išrašome kreditinę sąskaitą
-    let credit_doc = create_credit_note(
+    // 9. Dalinė kreditinė turi sumažinti likusią skolą, bet jos nepanaikinti.
+    let partial_credit = create_credit_note(
         &mut conn,
         &CreateCreditNoteRequest {
             original_invoice_id: issued.invoice.id.clone(),
@@ -160,17 +160,46 @@ fn test_complete_invoice_lifecycle_and_triggers() {
                 id: None,
                 description: "Programavimo paslaugų atšaukimas".into(),
                 unit: "val.".into(),
-                quantity_micros: 13_200_000, // 660.00 € – padengia visą originalą
+                quantity_micros: 6_000_000, // 300.00 €
                 unit_price_cents: 5000,
             }],
         },
     )
     .unwrap();
 
-    assert_eq!(credit_doc.invoice.status, "issued");
-    assert_eq!(credit_doc.invoice.kind, "credit_note");
-    assert_eq!(credit_doc.invoice.full_number.as_deref(), Some("KS-0001"));
-    assert_eq!(credit_doc.invoice.total_cents, -66000); // -660.00 €
+    assert_eq!(partial_credit.invoice.status, "issued");
+    assert_eq!(partial_credit.invoice.kind, "credit_note");
+    assert_eq!(partial_credit.invoice.full_number.as_deref(), Some("KS-0001"));
+    assert_eq!(partial_credit.invoice.total_cents, -30000); // -300.00 €
+
+    let partially_credited = get_invoice_detail(&conn, &issued.invoice.id).unwrap();
+    assert_eq!(partially_credited.invoice.credited_cents, 30000);
+    assert_eq!(partially_credited.invoice.payment_status, "overdue");
+    let dashboard = get_dashboard_summary(&conn, Some(&seller.id)).unwrap();
+    assert_eq!(dashboard.outstanding_cents, 36000);
+    assert_eq!(dashboard.overdue_cents, 36000);
+
+    // Antroji kreditinė padengia likutį ir turi panaikinti skolą iš suvestinių.
+    let credit_doc = create_credit_note(
+        &mut conn,
+        &CreateCreditNoteRequest {
+            original_invoice_id: issued.invoice.id.clone(),
+            series_id: credit_series.id.clone(),
+            issue_date: "2026-08-28".into(),
+            reason: "Visos sąskaitos atšaukimas".into(),
+            items: vec![InvoiceItemInput {
+                id: None,
+                description: "Likusių programavimo paslaugų atšaukimas".into(),
+                unit: "val.".into(),
+                quantity_micros: 7_200_000, // 360.00 €
+                unit_price_cents: 5000,
+            }],
+        },
+    )
+    .unwrap();
+
+    assert_eq!(credit_doc.invoice.full_number.as_deref(), Some("KS-0002"));
+    assert_eq!(credit_doc.invoice.total_cents, -36000); // -360.00 €
 
     // Visiškai sukredituota pradelsta SF nebeturi būti rodoma kaip skola jokioje suvestinėje.
     let settled_detail = get_invoice_detail(&conn, &issued.invoice.id).unwrap();
@@ -275,8 +304,8 @@ fn test_complete_invoice_lifecycle_and_triggers() {
         },
     )
     .unwrap();
-    assert_eq!(credited_list.invoices.len(), 2);
-    assert_eq!(credited_list.total_count, 2);
+    assert_eq!(credited_list.invoices.len(), 3);
+    assert_eq!(credited_list.total_count, 3);
 
     // 13. Tikriname šifruotos atsarginės kopijos sukūrimą ir atstatymą
     let pdf_dir = dir.path().join("pdfs");
@@ -295,7 +324,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
     let target_pdfs = restore_dir.join("restored_pdfs");
 
     let (restore_res, _new_conn) = restore_backup(&conn, &target_db, &target_pdfs, &backup_file, password).unwrap();
-    assert_eq!(restore_res.restored_invoices, 3);
+    assert_eq!(restore_res.restored_invoices, 4);
     assert_eq!(restore_res.restored_clients, 1);
 
     // Ankstesnių ir būsimų metų sąskaitos negali patekti į 2026 m. mokesčių bazę.
@@ -318,7 +347,7 @@ fn test_complete_invoice_lifecycle_and_triggers() {
 }
 
 #[test]
-fn reports_limit_collections_to_selected_range_and_include_payment_only_months() {
+fn reports_distinguish_invoice_accrual_from_cash_collections_by_month() {
     let dir = tempdir().unwrap();
     let db_path = dir.path().join("test_reports.db");
     let mut conn = open_connection(&db_path).unwrap();

@@ -16,6 +16,8 @@ import {
   parseMoneyCents,
   parseQuantityMicros,
   formatQuantity,
+  parseTimeQuantityMicros,
+  formatTimeQuantity,
 } from '@/lib/money';
 import { getTodayDateString, addDaysToDate } from '@/lib/date';
 import { IssueConfirmModal } from './IssueConfirmModal';
@@ -99,13 +101,16 @@ export function InvoiceEditorModal({
 
       if (invoiceDetail.items.length > 0) {
         setItems(
-          invoiceDetail.items.map((it) => ({
-            id: it.id,
-            description: it.description,
-            unit: it.unit,
-            quantityStr: formatQuantity(it.quantityMicros),
-            unitPriceStr: (it.unitPriceCents / 100).toFixed(2).replace('.', ','),
-          }))
+          invoiceDetail.items.map((it) => {
+            const isTime = it.unit.toLowerCase().startsWith('val') || it.unit.toLowerCase() === 'h' || it.unit.toLowerCase() === 'h.';
+            return {
+              id: it.id,
+              description: it.description,
+              unit: it.unit,
+              quantityStr: isTime ? formatTimeQuantity(it.quantityMicros) : formatQuantity(it.quantityMicros),
+              unitPriceStr: (it.unitPriceCents / 100).toFixed(2).replace('.', ','),
+            };
+          })
         );
       }
     } else {
@@ -129,7 +134,8 @@ export function InvoiceEditorModal({
   const calculatedItems = items.map((it) => {
     let qtyMicros = 1000000;
     try {
-      qtyMicros = parseQuantityMicros(it.quantityStr);
+      const isTime = it.unit.toLowerCase().startsWith('val') || it.unit.toLowerCase() === 'h' || it.unit.toLowerCase() === 'h.';
+      qtyMicros = isTime ? parseTimeQuantityMicros(it.quantityStr) : parseQuantityMicros(it.quantityStr);
     } catch (_) {}
 
     let priceCents = 0;
@@ -165,7 +171,21 @@ export function InvoiceEditorModal({
   const updateItem = (index: number, field: keyof EditableItem, value: any) => {
     setItems((prev) => {
       const next = [...prev];
-      next[index] = { ...next[index], [field]: value };
+      const currentItem = { ...next[index], [field]: value };
+      
+      // Jei keičiamas vienetas į laiko ("val.", "h") ir kaina yra nulinė (arba tuščia), 
+      // automatiškai įrašome numatytąjį valandinį įkainį, jei toks nustatytas.
+      if (field === 'unit' && activeSeller?.defaultHourlyRateCents != null) {
+        const isTime = typeof value === 'string' && (value.toLowerCase().startsWith('val') || value.toLowerCase() === 'h' || value.toLowerCase() === 'h.');
+        if (isTime) {
+          const currentPrice = currentItem.unitPriceStr.trim();
+          if (currentPrice === '' || currentPrice === '0' || currentPrice === '0,00' || currentPrice === '0.00') {
+            currentItem.unitPriceStr = (activeSeller.defaultHourlyRateCents / 100).toFixed(2).replace('.', ',');
+          }
+        }
+      }
+      
+      next[index] = currentItem;
       return next;
     });
   };

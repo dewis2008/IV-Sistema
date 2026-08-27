@@ -125,6 +125,8 @@ fn seed_profiles(conn: &mut Connection) -> Result<(), AppError> {
             iban: "LT121000011101001000".into(),
             bank_name: "Testinis bankas".into(),
             logo_data_url: None,
+            default_hourly_rate_cents: Some(2500),
+            is_health_insured: true,
             is_active: true,
         },
     )?;

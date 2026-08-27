@@ -6,7 +6,7 @@ use uuid::Uuid;
 pub fn list_sellers(conn: &Connection) -> Result<Vec<SellerProfile>, AppError> {
     let mut stmt = conn.prepare(
         "SELECT id, name, code, address, email, phone, iban, bank_name,
-                logo_data_url, is_active, created_at, updated_at
+                logo_data_url, is_active, created_at, updated_at, default_hourly_rate_cents, is_health_insured
          FROM seller_profiles
          ORDER BY is_active DESC, name ASC",
     )?;
@@ -26,6 +26,8 @@ pub fn list_sellers(conn: &Connection) -> Result<Vec<SellerProfile>, AppError> {
                 is_active: row.get::<_, i64>(9)? != 0,
                 created_at: row.get(10)?,
                 updated_at: row.get(11)?,
+                default_hourly_rate_cents: row.get(12)?,
+                is_health_insured: row.get::<_, i64>(13)? != 0,
             })
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -36,7 +38,7 @@ pub fn list_sellers(conn: &Connection) -> Result<Vec<SellerProfile>, AppError> {
 pub fn get_seller_by_id(conn: &Connection, id: &str) -> Result<SellerProfile, AppError> {
     let mut stmt = conn.prepare(
         "SELECT id, name, code, address, email, phone, iban, bank_name,
-                logo_data_url, is_active, created_at, updated_at
+                logo_data_url, is_active, created_at, updated_at, default_hourly_rate_cents, is_health_insured
          FROM seller_profiles
          WHERE id = ?1",
     )?;
@@ -56,6 +58,8 @@ pub fn get_seller_by_id(conn: &Connection, id: &str) -> Result<SellerProfile, Ap
                 is_active: row.get::<_, i64>(9)? != 0,
                 created_at: row.get(10)?,
                 updated_at: row.get(11)?,
+                default_hourly_rate_cents: row.get(12)?,
+                is_health_insured: row.get::<_, i64>(13)? != 0,
             })
         })
         .map_err(|e| match e {
@@ -74,12 +78,13 @@ pub fn save_seller(
 ) -> Result<SellerProfile, AppError> {
     let id = req.id.clone().unwrap_or_else(|| Uuid::new_v4().to_string());
     let is_active_int = if req.is_active { 1 } else { 0 };
+    let is_health_insured_int = if req.is_health_insured { 1 } else { 0 };
 
     conn.execute(
         "INSERT INTO seller_profiles (
             id, name, code, address, email, phone, iban, bank_name,
-            logo_data_url, is_active, updated_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+            logo_data_url, is_active, default_hourly_rate_cents, is_health_insured, updated_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
          ON CONFLICT(id) DO UPDATE SET
             name = excluded.name,
             code = excluded.code,
@@ -90,6 +95,8 @@ pub fn save_seller(
             bank_name = excluded.bank_name,
             logo_data_url = excluded.logo_data_url,
             is_active = excluded.is_active,
+            default_hourly_rate_cents = excluded.default_hourly_rate_cents,
+            is_health_insured = excluded.is_health_insured,
             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
         params![
             id,
@@ -101,7 +108,9 @@ pub fn save_seller(
             req.iban,
             req.bank_name,
             req.logo_data_url,
-            is_active_int
+            is_active_int,
+            req.default_hourly_rate_cents,
+            is_health_insured_int
         ],
     )?;
 

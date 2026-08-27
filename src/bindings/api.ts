@@ -10,6 +10,8 @@ export interface SellerProfile {
   iban: string;
   bankName: string;
   logoDataUrl?: string | null;
+  defaultHourlyRateCents?: number | null;
+  isHealthInsured: boolean;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -25,6 +27,8 @@ export interface SaveSellerProfileRequest {
   iban: string;
   bankName: string;
   logoDataUrl?: string | null;
+  defaultHourlyRateCents?: number | null;
+  isHealthInsured: boolean;
   isActive: boolean;
 }
 

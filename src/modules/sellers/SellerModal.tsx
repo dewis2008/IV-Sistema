@@ -24,6 +24,8 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
   const [bankName, setBankName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
+  const [defaultHourlyRateStr, setDefaultHourlyRateStr] = useState('');
+  const [isHealthInsured, setIsHealthInsured] = useState(true);
 
   useEffect(() => {
     if (seller) {
@@ -34,6 +36,8 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
       setBankName(seller.bankName);
       setEmail(seller.email);
       setPhone(seller.phone);
+      setDefaultHourlyRateStr(seller.defaultHourlyRateCents ? (seller.defaultHourlyRateCents / 100).toFixed(2).replace('.', ',') : '');
+      setIsHealthInsured(seller.isHealthInsured ?? true);
     } else {
       setName('');
       setCode('');
@@ -42,6 +46,8 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
       setBankName('Swedbank');
       setEmail('');
       setPhone('');
+      setDefaultHourlyRateStr('');
+      setIsHealthInsured(true);
     }
   }, [seller, isOpen]);
 
@@ -69,6 +75,16 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
 
     try {
       setIsSaving(true);
+      
+      let parsedHourlyRateCents = null;
+      if (defaultHourlyRateStr.trim()) {
+        const rateStr = defaultHourlyRateStr.trim().replace(',', '.');
+        const num = parseFloat(rateStr);
+        if (!isNaN(num) && num >= 0) {
+          parsedHourlyRateCents = Math.round(num * 100);
+        }
+      }
+
       await saveSeller({
         id: seller?.id || null,
         name: name.trim(),
@@ -79,6 +95,8 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
         email: email.trim(),
         phone: phone.trim(),
         logoDataUrl: null,
+        defaultHourlyRateCents: parsedHourlyRateCents,
+        isHealthInsured,
         isActive: true,
       });
 
@@ -168,6 +186,31 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
               onChange={(e) => setPhone(e.target.value)}
               placeholder="+370 600 00000"
             />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-xs font-semibold">Valandinis įkainis (€/val.)</label>
+            <Input
+              value={defaultHourlyRateStr}
+              onChange={(e) => setDefaultHourlyRateStr(e.target.value)}
+              placeholder="Pvz.: 25,00"
+            />
+          </div>
+
+          <div className="col-span-2 flex items-center gap-2 pt-2">
+            <input
+              type="checkbox"
+              id="isHealthInsured"
+              checked={isHealthInsured}
+              onChange={(e) => setIsHealthInsured(e.target.checked)}
+              className="h-4 w-4 rounded border-input bg-transparent text-primary shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            />
+            <label htmlFor="isHealthInsured" className="text-sm font-medium">
+              Ar esate draustas sveikatos draudimu kitur (pvz. pagal darbo sutartį)?
+              <span className="block text-xs text-muted-foreground font-normal">
+                Jei ne, skaičiuojant mokesčius bus taikomas minimalus mėnesinis PSD mokestis.
+              </span>
+            </label>
           </div>
         </div>
 

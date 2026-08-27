@@ -12,6 +12,8 @@ pub struct SellerProfile {
     pub iban: String,
     pub bank_name: String,
     pub logo_data_url: Option<String>,
+    pub default_hourly_rate_cents: Option<i64>,
+    pub is_health_insured: bool,
     pub is_active: bool,
     pub created_at: String,
     pub updated_at: String,
@@ -29,6 +31,8 @@ pub struct SaveSellerProfileRequest {
     pub iban: String,
     pub bank_name: String,
     pub logo_data_url: Option<String>,
+    pub default_hourly_rate_cents: Option<i64>,
+    pub is_health_insured: bool,
     pub is_active: bool,
 }
 

@@ -57,7 +57,7 @@ export function ReportsPage() {
     0
   );
 
-  const periodTaxes = calculateIvTaxes(periodTotalRevenueCents);
+  const periodTaxes = calculateIvTaxes(periodTotalRevenueCents, activeSeller?.isHealthInsured ?? true);
 
   const setMonthFilter = () => {
     const range = getCurrentMonthRange();

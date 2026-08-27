@@ -44,19 +44,17 @@ export interface IvTaxBreakdown {
  * - 30% prezumpciniai leidžiami atskaitymai
  * - Apmokestinamasis IV pelnas: 70% pajamų
  * - VSD: 12.52% nuo 90% pelno
- * - PSD: 6.98% nuo 90% pelno
- * - GPM (su 2026 m. pajamų mokesčio kreditu):
- *   - Bazinis GPM = 15% pelno
- *   - Jei pelnas <= 20 000 €: Kreditas = pelnas * 0.10 (efektyvus GPM 5%)
- *   - Jei pelnas 20 000 - 35 000 €: Kreditas = pelnas * (0.10 - (0.10 / 15000) * (pelnas - 20000))
- *   - Jei pelnas > 35 000 €: Kreditas = 0 (efektyvus GPM 15%)
- *   - Galutinis GPM = Bazinis GPM - Kreditas
- * - Visi mokesčiai = VSD + PSD + GPM
- * - Lieka į rankas = Metinės pajamos - Visi mokesčiai
- *
- * @param revenueCents Bendros metinės pajamos centais
+ * - PSD: 6.98% nuo 90% pelno. Jei !isHealthInsured, taikomas minimumas (80,48 € / mėn).
+ * - GPM (2026 m. taisyklės):
+ *   - Pelnas <= 20 000 €: GPM 5%
+ *   - Pelnas 20 000 - 42 500 €: efektyvus tarifas auga nuo 5% iki 20%
+ *   - Pelnas > 42 500 €: taikomos progresinės 20 / 25 / 32 % pakopos.
  */
-export function calculateIvTaxes(revenueCents: number): IvTaxBreakdown {
+export function calculateIvTaxes(
+  revenueCents: number,
+  isHealthInsured: boolean = true,
+  monthsWorked: number = 12
+): IvTaxBreakdown {
   if (revenueCents <= 0) {
     return {
       grossRevenueCents: 0,
@@ -105,26 +103,39 @@ export function calculateIvTaxes(revenueCents: number): IvTaxBreakdown {
   const vsdCents = Math.round(sodraBaseEur * VSD_RATE * 100);
 
   // 5. PSD (6.98% nuo Sodra bazės)
-  const psdCents = Math.round(sodraBaseEur * PSD_RATE * 100);
-
-  // 6. GPM (Bazinis 15% - Kreditas pagal 2026 m. formulę)
-  const gpmBaseCents = Math.round(profitEur * GPM_BASE_RATE * 100);
-
-  let gpmCreditCents = 0;
-  if (profitEur <= GPM_TIER_1_LIMIT_EUR) {
-    // Pelnas <= 20 000 €: Kreditas = pelnas * 0.10 (efektyvus tarifas 5%)
-    gpmCreditCents = Math.round(profitEur * 0.10 * 100);
-  } else if (profitEur <= GPM_TIER_2_LIMIT_EUR) {
-    // Pelnas > 20 000 € ir <= 35 000 €
-    const creditRate = 0.10 - (0.10 / 15000) * (profitEur - 20000);
-    gpmCreditCents = Math.round(profitEur * creditRate * 100);
-  } else {
-    // Pelnas > 35 000 €: Kreditas = 0
-    gpmCreditCents = 0;
+  let psdCents = Math.round(sodraBaseEur * PSD_RATE * 100);
+  if (!isHealthInsured) {
+    const psdMinCents = Math.round(80.48 * monthsWorked * 100);
+    if (psdCents < psdMinCents) {
+      psdCents = psdMinCents;
+    }
   }
 
-  // Galutinis GPM
-  const gpmCents = Math.max(0, gpmBaseCents - gpmCreditCents);
+  // 6. GPM pagal 2026 m. taisykles
+  let gpmCents = 0;
+  if (profitEur <= 20_000) {
+    gpmCents = Math.round(profitEur * 0.05 * 100);
+  } else if (profitEur <= 42_500) {
+    const credit = profitEur * (0.15 - (2 / 300_000) * (profitEur - 20_000));
+    gpmCents = Math.max(0, Math.round((profitEur * 0.20 - credit) * 100));
+  } else {
+    const VDU36 = 83_237.40;
+    const VDU60 = 138_729.00;
+
+    let gpmEur = 0;
+    if (profitEur <= VDU36) {
+      gpmEur = profitEur * 0.20;
+    } else if (profitEur <= VDU60) {
+      gpmEur = VDU36 * 0.20 + (profitEur - VDU36) * 0.25;
+    } else {
+      gpmEur = VDU36 * 0.20 + (VDU60 - VDU36) * 0.25 + (profitEur - VDU60) * 0.32;
+    }
+    gpmCents = Math.round(gpmEur * 100);
+  }
+
+  // Tiesiog dėl atgalinio suderinamumo (nes formuluotės pasikeitė, GPM bazė nebe 15%)
+  const gpmBaseCents = gpmCents;
+  const gpmCreditCents = 0;
 
   // 7. Visi mokesčiai
   const totalTaxesCents = vsdCents + psdCents + gpmCents;
@@ -132,8 +143,8 @@ export function calculateIvTaxes(revenueCents: number): IvTaxBreakdown {
   // 8. Lieka į rankas
   const netIncomeCents = grossRevenueCents - totalTaxesCents;
 
-  // 9. Efektyvus mokesčių tarifas procentais
-  const effectiveTaxRatePercent = (totalTaxesCents / grossRevenueCents) * 100;
+  // 9. Efektyvus mokesčių tarifas procentais (15.785% -> 15.79%)
+  const effectiveTaxRatePercent = Math.round((totalTaxesCents / grossRevenueCents) * 100 * 100) / 100;
 
   return {
     grossRevenueCents,
@@ -147,7 +158,7 @@ export function calculateIvTaxes(revenueCents: number): IvTaxBreakdown {
     gpmCents,
     totalTaxesCents,
     netIncomeCents,
-    effectiveTaxRatePercent: Number(effectiveTaxRatePercent.toFixed(2)),
+    effectiveTaxRatePercent,
     formatted: {
       grossRevenue: formatMoneyEur(grossRevenueCents),
       deductions: formatMoneyEur(deductionsCents),
@@ -160,7 +171,7 @@ export function calculateIvTaxes(revenueCents: number): IvTaxBreakdown {
       gpm: formatMoneyEur(gpmCents),
       totalTaxes: formatMoneyEur(totalTaxesCents),
       netIncome: formatMoneyEur(netIncomeCents),
-      effectiveTaxRate: `${effectiveTaxRatePercent.toFixed(2)} %`,
+      effectiveTaxRate: `${effectiveTaxRatePercent.toFixed(2).replace('.', ',')} %`,
     },
   };
 }

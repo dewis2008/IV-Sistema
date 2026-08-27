@@ -66,7 +66,7 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
   };
 
   const totalRevenue = summary?.totalRevenueCents || 0;
-  const taxBreakdown = calculateIvTaxes(totalRevenue);
+  const taxBreakdown = calculateIvTaxes(totalRevenue, activeSeller?.isHealthInsured ?? true);
 
   return (
     <div className="space-y-5">

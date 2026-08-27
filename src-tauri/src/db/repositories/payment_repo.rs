@@ -40,6 +40,8 @@ pub fn record_payment(
     conn: &mut Connection,
     req: &RecordPaymentRequest,
 ) -> Result<Payment, AppError> {
+    crate::domain::validation::validate_iso_date(&req.payment_date, "Mokėjimo data")?;
+
     let invoice = get_invoice_by_id(conn, &req.invoice_id)?;
     if invoice.status != "issued" {
         return Err(AppError::Validation(

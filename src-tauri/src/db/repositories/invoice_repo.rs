@@ -4,7 +4,7 @@ use crate::domain::contracts::{
     Client, CreateCreditNoteRequest, Invoice, InvoiceDetail, InvoiceFilterQuery, InvoiceItem,
     InvoiceItemInput, InvoiceListResponse, SaveDraftRequest, SellerProfile,
 };
-use crate::domain::credit_note::validate_credit_note_creation;
+use crate::domain::credit_note::validate_credit_note_request;
 use crate::domain::invoice::{compute_canonical_hash, validate_for_issue, GENERATOR_VERSION};
 use crate::domain::money::{calculate_document_totals, calculate_line};
 use crate::domain::numbering::format_invoice_number;
@@ -55,6 +55,7 @@ pub fn list_invoices(
 
     if let Some(ref d_from) = query.date_from {
         if !d_from.is_empty() {
+            crate::domain::validation::validate_iso_date(d_from, "Filtro pradžios data")?;
             params_vec.push(Box::new(d_from.clone()));
             where_clauses.push(format!("issue_date >= ?{}", params_vec.len()));
         }
@@ -62,6 +63,7 @@ pub fn list_invoices(
 
     if let Some(ref d_to) = query.date_to {
         if !d_to.is_empty() {
+            crate::domain::validation::validate_iso_date(d_to, "Filtro pabaigos data")?;
             params_vec.push(Box::new(d_to.clone()));
             where_clauses.push(format!("issue_date <= ?{}", params_vec.len()));
         }
@@ -400,6 +402,10 @@ pub fn get_invoice_detail(conn: &Connection, id: &str) -> Result<InvoiceDetail, 
 }
 
 pub fn save_draft(conn: &mut Connection, req: &SaveDraftRequest) -> Result<InvoiceDetail, AppError> {
+    crate::domain::validation::validate_iso_date(&req.issue_date, "Išrašymo data")?;
+    crate::domain::validation::validate_iso_date(&req.service_date, "Paslaugos data")?;
+    crate::domain::validation::validate_iso_date(&req.due_date, "Apmokėjimo terminas")?;
+
     let id = req.id.clone().unwrap_or_else(|| Uuid::new_v4().to_string());
 
     let existing_status: Option<String> = conn
@@ -708,7 +714,7 @@ pub fn create_credit_note(
     }
     let totals = calculate_document_totals(&calculated_lines);
 
-    validate_credit_note_creation(&original, totals.total_cents, existing_credit.abs())?;
+    validate_credit_note_request(req, &original, totals.total_cents, existing_credit.abs())?;
 
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
 

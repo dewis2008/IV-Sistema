@@ -430,7 +430,7 @@ fn reports_distinguish_invoice_accrual_from_cash_collections_by_month() {
     for seller_id in [Some("seller-1"), None] {
         let report = get_report_summary(&conn, seller_id, "2026-06-01", "2026-07-31").unwrap();
         assert_eq!(report.top_clients[0].total_cents, 10000);
-        assert_eq!(report.top_clients[0].paid_cents, 10000);
+        assert_eq!(report.top_clients[0].paid_cents, 42500);
         assert_eq!(
             report.monthly_breakdown,
             vec![

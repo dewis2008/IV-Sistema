@@ -264,6 +264,7 @@ export interface AgingReportSummary {
 export interface ReportSummary {
   dateFrom: string;
   dateTo: string;
+  taxYear: number;
   taxYearRevenueCents: number;
   monthlyBreakdown: MonthlyRevenuePoint[];
   topClients: TopClientReportEntry[];

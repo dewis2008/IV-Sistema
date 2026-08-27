@@ -11,7 +11,7 @@
    - Griežta CSP politika blokuoja bet kokias išorines tinklo užklausas.
 2. **Tikslioji Sveikųjų Skaičių Aritmetika (Integer Math)**:
    - Piniginės sumos saugomos `i64` centais Rust pusėje ir `bigint` / decimal-string TypeScript pusėje.
-   - PVM skaičiuojamas baziniais punktais (`rate_basis_points`, pvz., 2100 = 21.00%).
+   - Programa skirta ne PVM mokėtojams (individualiai veiklai pagal pažymą iki 45 000 € / 12 mėn. VMI ribos).
    - Kiekiai saugomi mikrovienetais (`quantity_micros`, $1\,000\,000 = 1$ vnt.).
    - Suapvalinimas: *half-up* iki cento kiekvienai eilutei, tada sumuojama.
 3. **Nekintamumo Garantija (*Immutability Guarantee*)**:
@@ -70,7 +70,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 - `⌘ + 1` — Finansinė suvestinė (Dashboard)
 - `⌘ + 2` — Sąskaitų faktūrų sąrašas
 - `⌘ + 3` — Klientų sąrašas
-- `⌘ + 4` — Finansinės ir PVM ataskaitos
+- `⌘ + 4` — Finansinės ataskaitos ir mokesčių apskaita
 - `⌘ + 5` — Programos nustatymai ir atsarginės kopijos
 - `?` — Rodyti klaviatūros trumpinių lentelę
 - `Esc` — Uždaryti bet kurį atidarytą modalą

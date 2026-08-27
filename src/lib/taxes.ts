@@ -1,13 +1,18 @@
 import { formatMoneyEur } from './money';
 
 export interface TaxYearRules {
+  year: number;
   // GPM credit limits
   GPM_CREDIT_LIMIT_1: bigint; // €20,000.00
-  GPM_CREDIT_LIMIT_2: bigint; // €42,500.00
+  GPM_CREDIT_LIMIT_2: bigint; // 2025: €35,000.00, 2026: €42,500.00
 
-  // 2026 progressive GPM thresholds
-  VDU_36: bigint; // 83,237.40 €
-  VDU_60: bigint; // 138,729.00 €
+  // Progressive taxation (2026+)
+  progressiveTaxation: boolean;
+  VDU_36: bigint; // 83,237.40 € in 2026
+  VDU_60: bigint; // 138,729.00 € in 2026
+
+  // Standard GPM base rate when > credit limit (basis points)
+  GPM_BASE_RATE_BP: bigint; // 2025: 1500n (15%), 2026: 2000n (20%)
 
   // Sodra base & contribution rates (basis points: 10000 = 100%)
   SODRA_BASE_PERCENT_BP: bigint; // 90.00%
@@ -17,25 +22,43 @@ export interface TaxYearRules {
   PSD_BP: bigint;                // 6.98%
 
   // Minimums
-  MMA: bigint;                  // 1_153.00 €
-  PSD_MONTHLY_MIN: bigint;      // 80.48 €
+  MMA: bigint;                  // 2025: 1_038.00 €, 2026: 1_153.00 €
+  PSD_MONTHLY_MIN: bigint;      // 2025: 72.45 €, 2026: 80.48 €
 
   // 43 VDU max base
-  SODRA_MAX_BASE: bigint;       // 99,422.45 €
+  SODRA_MAX_BASE: bigint;       // 2025: 88,188.30 €, 2026: 99,422.45 €
 }
 
+export const TAX_2025: TaxYearRules = {
+  year: 2025,
+  GPM_CREDIT_LIMIT_1: 20_000_00n, // €20,000.00
+  GPM_CREDIT_LIMIT_2: 35_000_00n, // €35,000.00
+  progressiveTaxation: false,
+  VDU_36: 0n,
+  VDU_60: 0n,
+  GPM_BASE_RATE_BP: 1500n, // 15.00%
+  SODRA_BASE_PERCENT_BP: 9000n, // 90.00%
+  VSD_BP: 1252n,               // 12.52%
+  VSD_WITH_PENSION_BP: 1552n,  // 15.52%
+  PSD_BP: 698n,                // 6.98%
+  MMA: 1_038_00n,              // 1 038.00 €
+  PSD_MONTHLY_MIN: 72_45n,     // 72.45 € (6.98% * 1038 €)
+  SODRA_MAX_BASE: 88_188_30n,  // 88 188.30 €
+};
+
 export const TAX_2026: TaxYearRules = {
+  year: 2026,
   // GPM
   GPM_CREDIT_LIMIT_1: 20_000_00n, // €20,000.00
   GPM_CREDIT_LIMIT_2: 42_500_00n, // €42,500.00
-
+  progressiveTaxation: true,
   // 2026 progressive GPM thresholds
   VDU_36: 83_237_40n,
   VDU_60: 138_729_00n,
+  GPM_BASE_RATE_BP: 2000n, // 20.00%
 
   // Sodra
   SODRA_BASE_PERCENT_BP: 9000n, // 90.00%
-
   VSD_BP: 1252n,               // 12.52%
   VSD_WITH_PENSION_BP: 1552n,  // 15.52%
   PSD_BP: 698n,                // 6.98%
@@ -49,14 +72,37 @@ export const TAX_2026: TaxYearRules = {
 };
 
 export const TAX_RULES_BY_YEAR: Record<number, TaxYearRules> = {
+  2025: TAX_2025,
   2026: TAX_2026,
 };
 
-export function getTaxRules(year?: number): TaxYearRules {
-  if (year !== undefined && TAX_RULES_BY_YEAR[year]) {
-    return TAX_RULES_BY_YEAR[year];
+export function getSupportedTaxYears(): number[] {
+  return Object.keys(TAX_RULES_BY_YEAR).map(Number).sort((a, b) => a - b);
+}
+
+export function isTaxYearSupported(year?: number): boolean {
+  if (year === undefined) return true;
+  return year in TAX_RULES_BY_YEAR;
+}
+
+export class UnsupportedTaxYearError extends Error {
+  constructor(public readonly year: number) {
+    super(
+      `Mokestiniai metai ${year} nėra palaikomi. Palaikomi metai: ${getSupportedTaxYears().join(', ')}.`
+    );
+    this.name = 'UnsupportedTaxYearError';
   }
-  return TAX_2026;
+}
+
+export function getTaxRules(year?: number): TaxYearRules {
+  if (year === undefined) {
+    return TAX_2026;
+  }
+  const rules = TAX_RULES_BY_YEAR[year];
+  if (!rules) {
+    throw new UnsupportedTaxYearError(year);
+  }
+  return rules;
 }
 
 function mulDivRound(
@@ -187,30 +233,44 @@ function calculateGpm(
     };
   }
 
+  const baseRateBp = rules.GPM_BASE_RATE_BP;
+
   if (p <= rules.GPM_CREDIT_LIMIT_1) {
-    // 5% rate -> PMK = 15%
-    const twentyPercent = percentBp(p, 2000n);
+    // 5% rate -> PMK = baseRate - 5%
+    const baseGpm = percentBp(p, baseRateBp);
     const amount = percentBp(p, 500n);
     return {
       amount,
       mode: 'credit',
       exact: true,
-      creditAmount: twentyPercent - amount,
+      creditAmount: baseGpm - amount,
     };
   }
 
   if (p <= rules.GPM_CREDIT_LIMIT_2) {
     const amount = calculateGpmCreditRange(p, rules);
-    const twentyPercent = percentBp(p, 2000n);
+    const baseGpm = percentBp(p, baseRateBp);
     return {
       amount,
       mode: 'credit',
       exact: true,
-      creditAmount: twentyPercent - amount,
+      creditAmount: baseGpm > amount ? baseGpm - amount : 0n,
     };
   }
 
-  // When IV taxable profit > rules.GPM_CREDIT_LIMIT_2 (€42,500)
+  // When taxable profit > rules.GPM_CREDIT_LIMIT_2
+  if (!rules.progressiveTaxation) {
+    // For non-progressive years (e.g. 2025): flat base rate applies (15%)
+    const amount = percentBp(p, baseRateBp);
+    return {
+      amount,
+      mode: 'credit',
+      exact: true,
+      creditAmount: 0n,
+    };
+  }
+
+  // When IV taxable profit > rules.GPM_CREDIT_LIMIT_2 in progressive system (2026+)
   if (params.otherProgressiveIncomeCents === undefined) {
     return {
       amount: null,
@@ -259,6 +319,8 @@ function calculateGpm(
 }
 
 export interface IvTaxBreakdown {
+  taxYear: number;
+  expenseDeductionMethod: 'flat30' | 'actual';
   grossRevenueCents: number;
   deductionsCents: number;
   taxableProfitCents: number;
@@ -295,8 +357,16 @@ export interface TaxInputOptions {
   vsdExempt?: boolean;
   psdFullyExempt?: boolean;
   /**
+   * Expense deduction method: 'flat30' (default) or 'actual'
+   */
+  expenseDeductionMethod?: 'flat30' | 'actual';
+  /**
+   * Actual expenses in cents when expenseDeductionMethod is 'actual'
+   */
+  actualExpensesCents?: number;
+  /**
    * Other annual income that belongs to the 20 / 25 / 32 % GPM base, in cents.
-   * Required when IV taxable profit exceeds €42,500.
+   * Required when IV taxable profit exceeds €42,500 (in 2026+).
    */
   otherProgressiveIncomeCents?: number;
 }
@@ -306,10 +376,22 @@ export function calculateIvTaxes(
   optionsOrIsHealthInsured?: boolean | TaxInputOptions,
   legacyMonthsWorked?: number
 ): IvTaxBreakdown {
+  // Parse options for backwards compatibility
+  let opts: TaxInputOptions = {};
+  if (typeof optionsOrIsHealthInsured === 'boolean') {
+    opts.isHealthInsured = optionsOrIsHealthInsured;
+  } else if (optionsOrIsHealthInsured) {
+    opts = optionsOrIsHealthInsured;
+  }
+  
+  const rules = getTaxRules(opts.taxYear);
+  const expenseMethod = opts.expenseDeductionMethod ?? 'flat30';
   const grossIncome = BigInt(Math.max(0, Math.round(revenueCents)));
   
   if (grossIncome <= 0n) {
     return {
+      taxYear: rules.year,
+      expenseDeductionMethod: expenseMethod,
       grossRevenueCents: 0,
       deductionsCents: 0,
       taxableProfitCents: 0,
@@ -339,15 +421,6 @@ export function calculateIvTaxes(
     };
   }
 
-  // Parse options for backwards compatibility
-  let opts: TaxInputOptions = {};
-  if (typeof optionsOrIsHealthInsured === 'boolean') {
-    opts.isHealthInsured = optionsOrIsHealthInsured;
-  } else if (optionsOrIsHealthInsured) {
-    opts = optionsOrIsHealthInsured;
-  }
-  
-  const rules = getTaxRules(opts.taxYear);
   const isHealthInsured = opts.isHealthInsured ?? true;
   const minimumPsdMonths = opts.minimumPsdMonths ?? (isHealthInsured ? 0 : (legacyMonthsWorked ?? 12));
   const pensionAccumulation3Percent = opts.pensionAccumulation3Percent ?? false;
@@ -357,7 +430,9 @@ export function calculateIvTaxes(
     ? undefined
     : BigInt(Math.max(0, Math.round(opts.otherProgressiveIncomeCents)));
 
-  const expenses = percentBp(grossIncome, 3000n);
+  const expenses = expenseMethod === 'actual'
+    ? BigInt(Math.max(0, Math.round(opts.actualExpensesCents ?? 0)))
+    : percentBp(grossIncome, 3000n);
   const taxableProfit = grossIncome > expenses ? grossIncome - expenses : 0n;
   const sodraBase = calculateSodraBase(taxableProfit, rules);
 
@@ -378,7 +453,7 @@ export function calculateIvTaxes(
     otherProgressiveIncomeCents,
   }, rules);
   
-  const twentyPercentGpmBase = percentBp(taxableProfit, 2000n);
+  const standardGpmBase = percentBp(taxableProfit, rules.GPM_BASE_RATE_BP);
 
   const knownTaxes = vsd + psd + (gpm.amount ?? 0n);
   const totalTaxes = gpm.amount !== null ? knownTaxes : null;
@@ -391,14 +466,16 @@ export function calculateIvTaxes(
     effectiveTaxRate = Number(rateBp) / 100;
   }
 
-  const result = {
+  const result: IvTaxBreakdown = {
+    taxYear: rules.year,
+    expenseDeductionMethod: expenseMethod,
     grossRevenueCents: Number(grossIncome),
     deductionsCents: Number(expenses),
     taxableProfitCents: Number(taxableProfit),
     sodraBaseCents: Number(sodraBase),
     vsdCents: Number(vsd),
     psdCents: Number(psd),
-    gpmBaseCents: Number(twentyPercentGpmBase),
+    gpmBaseCents: Number(standardGpmBase),
     gpmCreditCents: Number(gpm.creditAmount),
     gpmCents: gpm.amount !== null ? Number(gpm.amount) : null,
     totalTaxesCents: totalTaxes !== null ? Number(totalTaxes) : null,
@@ -411,7 +488,7 @@ export function calculateIvTaxes(
       sodraBase: formatMoneyEur(Number(sodraBase)),
       vsd: formatMoneyEur(Number(vsd)),
       psd: formatMoneyEur(Number(psd)),
-      gpmBase: formatMoneyEur(Number(twentyPercentGpmBase)),
+      gpmBase: formatMoneyEur(Number(standardGpmBase)),
       gpmCredit: formatMoneyEur(Number(gpm.creditAmount)),
       gpm: gpm.amount !== null ? formatMoneyEur(Number(gpm.amount)) : 'N/A*',
       totalTaxes: totalTaxes !== null ? formatMoneyEur(Number(totalTaxes)) : 'N/A*',

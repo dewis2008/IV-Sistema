@@ -90,6 +90,9 @@ pub fn save_seller(
     conn: &mut Connection,
     req: &SaveSellerProfileRequest,
 ) -> Result<SellerProfile, AppError> {
+    crate::domain::seller::validate_iban_lt(&req.iban)?;
+    crate::domain::seller::validate_income_recognition(&req.income_recognition)?;
+
     if let Some(ref existing_id) = req.id {
         match get_seller_by_id(conn, existing_id) {
             Ok(existing) => {
@@ -110,6 +113,8 @@ pub fn save_seller(
         minimum_psd_months: if req.is_health_insured { 0 } else { 12 },
         ..TaxProfile::default()
     });
+
+    crate::domain::seller::validate_tax_profile(&tax_profile)?;
 
     conn.execute(
         "INSERT INTO seller_profiles (

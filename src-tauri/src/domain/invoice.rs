@@ -33,6 +33,14 @@ pub fn validate_for_issue(
     if client.address.trim().is_empty() {
         return Err(AppError::Validation("Pirkėjo adresas yra privalomas".into()));
     }
+    if client.client_type == "company" {
+        let code_empty = client.code.as_deref().unwrap_or("").trim().is_empty();
+        if code_empty {
+            return Err(AppError::Validation(
+                "Pirkėjo (įmonės) kodas yra privalomas juridiniams asmenims pagal VMI reikalavimus".into(),
+            ));
+        }
+    }
 
     if items.is_empty() {
         return Err(AppError::Validation("Sąskaitoje privalo būti bent viena prekė ar paslauga".into()));
@@ -341,5 +349,26 @@ mod tests {
         assert_ne!(hash1, hash6);
         assert_ne!(hash1, hash7);
         assert_ne!(hash1, hash8);
+    }
+
+    #[test]
+    fn test_validate_for_issue_company_code_requirement() {
+        let seller = sample_seller();
+        let mut client = sample_client();
+        let items = sample_items();
+
+        client.client_type = "company".into();
+        client.code = None;
+        assert!(validate_for_issue(&seller, &client, &items, "2026-08-26", "2026-08-26", "2026-09-09").is_err());
+
+        client.code = Some("   ".into());
+        assert!(validate_for_issue(&seller, &client, &items, "2026-08-26", "2026-08-26", "2026-09-09").is_err());
+
+        client.code = Some("123456789".into());
+        assert!(validate_for_issue(&seller, &client, &items, "2026-08-26", "2026-08-26", "2026-09-09").is_ok());
+
+        client.client_type = "individual".into();
+        client.code = None;
+        assert!(validate_for_issue(&seller, &client, &items, "2026-08-26", "2026-08-26", "2026-09-09").is_ok());
     }
 }

@@ -225,10 +225,9 @@ pub fn get_report_summary(
     date_from: &str,
     date_to: &str,
 ) -> Result<ReportSummary, AppError> {
+    let (from_date, _) = crate::domain::validation::validate_date_range(date_from, date_to)?;
     let clean_seller_id = seller_id.filter(|s| !s.trim().is_empty());
-    let tax_year = NaiveDate::parse_from_str(date_from, "%Y-%m-%d")
-        .map(|d| d.year())
-        .unwrap_or(2026);
+    let tax_year = from_date.year();
     let tax_year_revenue_cents = get_tax_year_income_cents(conn, clean_seller_id, tax_year)?;
 
     // 1. Mėnesinė pajamų ir surinktų sumų suvestinė
@@ -254,7 +253,7 @@ pub fn get_report_summary(
                 UNION
                 SELECT month FROM payment_months
              )
-             SELECT months.month,
+              SELECT months.month,
                     COALESCE(invoice_months.subtotal, 0),
                     COALESCE(invoice_months.total, 0),
                     COALESCE(payment_months.collected, 0),
@@ -277,7 +276,7 @@ pub fn get_report_summary(
         let mut top_stmt = conn.prepare(
             "SELECT c.id, c.name,
                     SUM(i.total_cents) AS total,
-                    COALESCE((SELECT SUM(p.amount_cents) FROM payments p JOIN invoices i2 ON p.invoice_id = i2.id WHERE i2.client_id = c.id AND i2.seller_profile_id = ?3 AND p.payment_date >= ?1 AND p.payment_date <= ?2), 0) AS paid,
+                    SUM(COALESCE((SELECT SUM(p.amount_cents) FROM payments p WHERE p.invoice_id = i.id), 0)) AS paid,
                     COUNT(i.id) AS cnt
              FROM invoices i
              JOIN clients c ON i.client_id = c.id
@@ -342,7 +341,7 @@ pub fn get_report_summary(
         let mut top_stmt = conn.prepare(
             "SELECT c.id, c.name,
                     SUM(i.total_cents) AS total,
-                    COALESCE((SELECT SUM(p.amount_cents) FROM payments p JOIN invoices i2 ON p.invoice_id = i2.id WHERE i2.client_id = c.id AND p.payment_date >= ?1 AND p.payment_date <= ?2), 0) AS paid,
+                    SUM(COALESCE((SELECT SUM(p.amount_cents) FROM payments p WHERE p.invoice_id = i.id), 0)) AS paid,
                     COUNT(i.id) AS cnt
              FROM invoices i
              JOIN clients c ON i.client_id = c.id
@@ -399,6 +398,7 @@ pub fn get_report_summary(
     Ok(ReportSummary {
         date_from: date_from.to_string(),
         date_to: date_to.to_string(),
+        tax_year,
         tax_year_revenue_cents,
         monthly_breakdown,
         top_clients,

@@ -74,6 +74,8 @@ pub fn get_client_by_id(conn: &Connection, id: &str) -> Result<Client, AppError>
 }
 
 pub fn save_client(conn: &Connection, req: &SaveClientRequest) -> Result<Client, AppError> {
+    crate::domain::client::validate_client(req)?;
+
     let id = req.id.clone().unwrap_or_else(|| Uuid::new_v4().to_string());
     let is_archived_int = if req.is_archived { 1 } else { 0 };
 

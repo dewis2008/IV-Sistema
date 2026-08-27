@@ -2,8 +2,12 @@ import { describe, it, expect } from 'vitest';
 import {
   calculateIvTaxes,
   getTaxRules,
+  TAX_2025,
   TAX_2026,
   TAX_RULES_BY_YEAR,
+  isTaxYearSupported,
+  getSupportedTaxYears,
+  UnsupportedTaxYearError,
 } from './taxes';
 
 describe('Lithuanian 2026 IV Tax Calculations', () => {
@@ -195,14 +199,62 @@ describe('Lithuanian 2026 IV Tax Calculations', () => {
     expect(res.netIncomeCents).toBeNull();
   });
 
-  it('supports multi-year tax rules with getTaxRules and TAX_RULES_BY_YEAR', () => {
+  it('supports multi-year tax rules with getTaxRules and throws on unsupported years', () => {
     expect(TAX_RULES_BY_YEAR[2026]).toBe(TAX_2026);
+    expect(TAX_RULES_BY_YEAR[2025]).toBe(TAX_2025);
     expect(getTaxRules(2026)).toBe(TAX_2026);
-    expect(getTaxRules(2027)).toBe(TAX_2026); // fallback to 2026
+    expect(getTaxRules(2025)).toBe(TAX_2025);
     expect(getTaxRules()).toBe(TAX_2026);
 
-    const res2026 = calculateIvTaxes(42_000_00, { taxYear: 2026 });
-    expect(res2026.taxableProfitCents).toBe(29_400_00);
-    expect(res2026.gpmCents).toBe(3312_40);
+    expect(isTaxYearSupported(2025)).toBe(true);
+    expect(isTaxYearSupported(2026)).toBe(true);
+    expect(isTaxYearSupported(2027)).toBe(false);
+    expect(getSupportedTaxYears()).toEqual([2025, 2026]);
+
+    expect(() => getTaxRules(2027)).toThrow(UnsupportedTaxYearError);
+    expect(() => calculateIvTaxes(42_000_00, { taxYear: 2027 })).toThrow(UnsupportedTaxYearError);
+  });
+
+  it('calculates 2025 tax rules accurately (35 000 € PMK limit, 15% flat above limit, 2025 PSD minimum)', () => {
+    // 2025: Profit 20 000 € (revenue 28 571.43 €) -> 5% GPM = 1 000.00 € (100000 cents)
+    const res20k = calculateIvTaxes(28_571_43, { taxYear: 2025 });
+    expect(res20k.taxYear).toBe(2025);
+    expect(res20k.taxableProfitCents).toBe(20_000_00);
+    expect(res20k.gpmCents).toBe(1_000_00);
+    expect(res20k.gpmCreditCents).toBe(2_000_00);
+
+    // 2025: Profit 30 000 € (revenue 42 857.14 €) -> GPM = 3 500.00 €
+    const res30k = calculateIvTaxes(42_857_14, { taxYear: 2025 });
+    expect(res30k.taxableProfitCents).toBe(30_000_00);
+    expect(res30k.gpmCents).toBe(3_500_00);
+    expect(res30k.gpmCreditCents).toBe(1_000_00);
+
+    // 2025: Profit 35 000 € (revenue 50 000.00 €) -> GPM = 5 250.00 € (15%), PMK = 0
+    const res35k = calculateIvTaxes(50_000_00, { taxYear: 2025 });
+    expect(res35k.taxableProfitCents).toBe(35_000_00);
+    expect(res35k.gpmCents).toBe(5_250_00);
+    expect(res35k.gpmCreditCents).toBe(0);
+
+    // 2025: Profit 50 000 € (revenue 71 428.57 €) -> flat 15% GPM = 7 500.00 € without needing other progressive income
+    const res50k = calculateIvTaxes(71_428_57, { taxYear: 2025 });
+    expect(res50k.taxableProfitCents).toBe(50_000_00);
+    expect(res50k.gpmCents).toBe(7_500_00);
+    expect(res50k.totalTaxesCents).not.toBeNull();
+
+    // 2025 PSD minimum: 72.45 € * 12 = 869.40 € (86940 cents)
+    const resPsdMin = calculateIvTaxes(1_000_00, { taxYear: 2025, isHealthInsured: false, minimumPsdMonths: 12 });
+    expect(resPsdMin.psdCents).toBe(869_40);
+  });
+
+  it('supports actual expenses deduction method option', () => {
+    const res = calculateIvTaxes(100_000_00, {
+      expenseDeductionMethod: 'actual',
+      actualExpensesCents: 40_000_00,
+    });
+
+    expect(res.expenseDeductionMethod).toBe('actual');
+    expect(res.grossRevenueCents).toBe(100_000_00);
+    expect(res.deductionsCents).toBe(40_000_00);
+    expect(res.taxableProfitCents).toBe(60_000_00);
   });
 });

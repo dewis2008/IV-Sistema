@@ -396,6 +396,9 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
               </tbody>
             </table>
           </div>
+          <div className="p-2.5 border-t bg-muted/20 text-[10px] text-muted-foreground">
+            Pastaba: 30 % prezumpcinių išlaidų atskaitymo būdas taikomas, jei IV pajamos ar jų dalis nėra gaunamos iš darbdavio (GPMĮ 18 str.).
+          </div>
         </CardContent>
       </Card>
 

@@ -53,6 +53,10 @@ export function ClientModal({ isOpen, client, onClose, onSaved }: ClientModalPro
       toast.error('Klaida', 'Kliento pavadinimas / vardas yra privalomas');
       return;
     }
+    if (clientType === 'company' && !code.trim()) {
+      toast.error('Klaida', 'Įmonės kodas yra privalomas juridiniams asmenims pagal VMI reikalavimus');
+      return;
+    }
     if (!address.trim()) {
       toast.error('Klaida', 'Kliento adresas yra privalomas');
       return;
@@ -128,12 +132,13 @@ export function ClientModal({ isOpen, client, onClose, onSaved }: ClientModalPro
 
         <div className="space-y-1">
           <label className="text-xs font-semibold">
-            {clientType === 'company' ? 'Įmonės kodas' : 'Asmens / IV kodas'}
+            {clientType === 'company' ? 'Įmonės kodas *' : 'Asmens / IV kodas (neprivaloma)'}
           </label>
           <Input
             value={code}
             onChange={(e) => setCode(e.target.value)}
             placeholder={clientType === 'company' ? '300123456' : '38501010000'}
+            required={clientType === 'company'}
           />
         </div>
 

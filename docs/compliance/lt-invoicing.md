@@ -36,12 +36,10 @@ Kiekvienoje išrašytoje sąskaitoje faktūroje (`issued`) privalo būti šie la
 2. **Kiekis**: saugomas mikrovienetais `quantity_micros` (`1 000 000 = 1.000000`).
 3. **Eilutės sumos**:
    - `line_subtotal_cents = round_half_up(quantity_micros * unit_price_cents / 1_000_000)`
-   - `line_tax_cents = round_half_up(line_subtotal_cents * tax_rate_basis_points / 10_000)`
-   - `line_total_cents = line_subtotal_cents + line_tax_cents`
+   - `line_total_cents = line_subtotal_cents` (ne PVM režimas)
 4. **Dokumento sumos**:
    - `subtotal_cents = sum(line_subtotal_cents)`
-   - `tax_cents = sum(line_tax_cents)`
-   - `total_cents = subtotal_cents + tax_cents`
+   - `total_cents = subtotal_cents`
 
 ## 4. Būsenų ir Nekintamumo (Immutability) Modelis
 

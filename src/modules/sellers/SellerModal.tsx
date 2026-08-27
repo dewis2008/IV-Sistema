@@ -47,13 +47,18 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
       setEmail(seller.email);
       setPhone(seller.phone);
       setDefaultHourlyRateStr(seller.defaultHourlyRateCents ? (seller.defaultHourlyRateCents / 100).toFixed(2).replace('.', ',') : '');
-      setIsHealthInsured(seller.isHealthInsured ?? true);
+      const insured = seller.isHealthInsured ?? true;
+      setIsHealthInsured(insured);
       setIncomeRecognition(seller.incomeRecognition ?? 'cash');
-      setTaxProfile(seller.taxProfile ?? {
-        minimumPsdMonths: seller.isHealthInsured ? 0 : 12,
+      const defaultTaxProfile: TaxProfile = {
+        minimumPsdMonths: insured ? 0 : 12,
         pensionAccumulation3Percent: false,
         vsdExempt: false,
-      });
+      };
+      setTaxProfile(seller.taxProfile ? {
+        ...seller.taxProfile,
+        minimumPsdMonths: seller.taxProfile.minimumPsdMonths ?? (insured ? 0 : 12),
+      } : defaultTaxProfile);
     } else {
       setName('');
       setCode('');
@@ -68,6 +73,14 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
       setTaxProfile({ minimumPsdMonths: 0, pensionAccumulation3Percent: false, vsdExempt: false });
     }
   }, [seller, isOpen]);
+
+  const handleHealthInsuredChange = (checked: boolean) => {
+    setIsHealthInsured(checked);
+    setTaxProfile((prev) => ({
+      ...prev,
+      minimumPsdMonths: checked ? 0 : 12,
+    }));
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -228,7 +241,7 @@ export function SellerModal({ isOpen, seller, onClose }: SellerModalProps) {
               type="checkbox"
               id="isHealthInsured"
               checked={isHealthInsured}
-              onChange={(e) => setIsHealthInsured(e.target.checked)}
+              onChange={(e) => handleHealthInsuredChange(e.target.checked)}
               className="h-4 w-4 rounded border-input bg-transparent text-primary shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
             <label htmlFor="isHealthInsured" className="text-sm font-medium">

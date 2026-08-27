@@ -17,10 +17,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { formatMoneyEur } from '@/lib/money';
-import { calculateIvTaxes } from '@/lib/taxes';
+import { calculateIvTaxes, isTaxYearSupported } from '@/lib/taxes';
 import { getCurrentYearRange, getCurrentMonthRange } from '@/lib/date';
 import { useToast } from '@/components/ui/toast';
-import { BarChart3, Calculator, Users, Clock, Wallet } from 'lucide-react';
+import { BarChart3, Calculator, Users, Clock, Wallet, AlertTriangle } from 'lucide-react';
 
 export function ReportsPage() {
   const toast = useToast();
@@ -52,17 +52,23 @@ export function ReportsPage() {
     'Surinkta (€)': m.collectedCents / 100,
   }));
 
-  const taxYearTaxes = calculateIvTaxes(
-    summary?.taxYearRevenueCents || 0,
-    {
-      ...(activeSeller?.taxProfile ?? {
-        minimumPsdMonths: activeSeller?.isHealthInsured ? 0 : 12,
-        pensionAccumulation3Percent: false,
-        vsdExempt: false,
-      }),
-      otherProgressiveIncomeCents,
-    }
-  );
+  const currentTaxYear = summary?.taxYear ?? (dateFrom ? parseInt(dateFrom.slice(0, 4), 10) : 2026);
+  const isSupported = isTaxYearSupported(currentTaxYear);
+
+  const taxYearTaxes = isSupported
+    ? calculateIvTaxes(
+        summary?.taxYearRevenueCents || 0,
+        {
+          taxYear: currentTaxYear,
+          ...(activeSeller?.taxProfile ?? {
+            minimumPsdMonths: activeSeller?.isHealthInsured ? 0 : 12,
+            pensionAccumulation3Percent: false,
+            vsdExempt: false,
+          }),
+          otherProgressiveIncomeCents,
+        }
+      )
+    : null;
   const taxProfile = activeSeller?.taxProfile;
   const vsdRateLabel = taxProfile?.vsdExempt
     ? 'Netaikoma (pirmųjų metų lengvata)'
@@ -167,158 +173,179 @@ export function ReportsPage() {
             <div>
               <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
                 <Calculator className="h-4 w-4 text-primary" />
-                Mokesčių ir pajamų į rankas ataskaita (2026 m.)
+                Mokesčių ir pajamų į rankas ataskaita ({currentTaxYear} m.)
               </CardTitle>
               <CardDescription className="text-[11px] mt-0.5">
-                Skaičiuojama nuo visų 2026 m. pajamų, taikant {incomeRecognitionLabel}; pasirinktas laikotarpis taikomas tik pajamų grafikui ir „Top klientų“ ataskaitai.
+                Skaičiuojama nuo visų {currentTaxYear} m. pajamų, taikant {incomeRecognitionLabel}; pasirinktas laikotarpis taikomas tik pajamų grafikui ir „Top klientų“ ataskaitai.
               </CardDescription>
             </div>
-            <Badge variant="outline" className="font-mono text-xs">
-              {taxYearTaxes.formatted.effectiveTaxRate}
-            </Badge>
+            {taxYearTaxes && (
+              <Badge variant="outline" className="font-mono text-xs">
+                {taxYearTaxes.formatted.effectiveTaxRate}
+              </Badge>
+            )}
           </CardHeader>
           <CardContent className="p-0">
-            {taxYearTaxes.taxableProfitCents > 42_500_00 && (
-              <div className="bg-muted/10 p-3 border-b flex flex-wrap items-center gap-2 text-xs">
-                <label htmlFor="report-other-progressive-income" className="font-semibold text-muted-foreground">
-                  Kitos metinės progresinės pajamos (€):
-                </label>
-                <Input
-                  id="report-other-progressive-income"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={otherProgressiveIncomeCents === undefined ? '' : otherProgressiveIncomeCents / 100}
-                  onChange={(e) => setOtherProgressiveIncomeCents(
-                    Number.isFinite(e.target.valueAsNumber)
-                      ? Math.max(0, Math.round(e.target.valueAsNumber * 100))
-                      : undefined
-                  )}
-                  aria-describedby="report-other-progressive-income-help"
-                  className="h-7 w-32 text-right text-[11px]"
-                />
-                <span id="report-other-progressive-income-help" className="text-muted-foreground">
-                  Nežinote? Palikite tuščią — GPM bus rodomas kaip N/A.
-                </span>
+            {!isSupported ? (
+              <div className="p-6 text-center text-xs space-y-2 text-amber-600 dark:text-amber-400">
+                <AlertTriangle className="h-6 w-6 mx-auto text-amber-500" />
+                <p className="font-semibold">Mokestiniai metai ({currentTaxYear} m.) nepalaikomi</p>
+                <p className="text-muted-foreground text-[11px]">
+                  Sistema palaiko 2025 ir 2026 metų mokesčių taisykles pagal LR teisės aktus.
+                </p>
               </div>
-            )}
-            <table className="w-full text-xs">
-              <thead className="bg-muted/40 border-b">
-                <tr>
-                  <th className="p-2.5 text-left">Eilutė</th>
-                  <th className="p-2.5 text-center">Tarifas / Pastaba</th>
-                  <th className="p-2.5 text-right">Suma (€)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y font-mono">
-                <tr className="hover:bg-muted/20">
-                  <td className="p-2.5 font-sans font-medium text-foreground">
-                    2026 m. pajamos (Bruto)
-                  </td>
-                  <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    {incomeRecognitionLabel}
-                  </td>
-                  <td className="p-2.5 text-right font-bold text-foreground">
-                    {taxYearTaxes.formatted.grossRevenue}
-                  </td>
-                </tr>
-
-                <tr className="hover:bg-muted/20 text-muted-foreground">
-                  <td className="p-2.5 font-sans">
-                    Leidžiami atskaitymai (-30%)
-                  </td>
-                  <td className="p-2.5 text-center font-sans">
-                    30% be kvitų
-                  </td>
-                  <td className="p-2.5 text-right">
-                    -{taxYearTaxes.formatted.deductions}
-                  </td>
-                </tr>
-
-                <tr className="hover:bg-muted/20 bg-muted/10">
-                  <td className="p-2.5 font-sans font-medium text-foreground">
-                    Apmokestinamasis IV pelnas
-                  </td>
-                  <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    70% pajamų
-                  </td>
-                  <td className="p-2.5 text-right font-semibold text-foreground">
-                    {taxYearTaxes.formatted.taxableProfit}
-                  </td>
-                </tr>
-
-                <tr className="hover:bg-muted/20">
-                  <td className="p-2.5 font-sans">
-                    VSD mokestis
-                  </td>
-                  <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    {vsdRateLabel}
-                  </td>
-                  <td className="p-2.5 text-right text-destructive font-medium">
-                    {taxYearTaxes.formatted.vsd}
-                  </td>
-                </tr>
-
-                <tr className="hover:bg-muted/20">
-                  <td className="p-2.5 font-sans">
-                    PSD mokestis
-                  </td>
-                  <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    6.98% (nuo 90% pelno)
-                  </td>
-                  <td className="p-2.5 text-right text-destructive font-medium">
-                    {taxYearTaxes.formatted.psd}
-                  </td>
-                </tr>
-
-                <tr className="hover:bg-muted/20">
-                  <td className="p-2.5 font-sans">
-                    GPM mokestis
-                  </td>
-                  <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    {taxYearTaxes.taxableProfitCents > 42_500_00
-                      ? '20 / 25 / 32 % nuo bendros metinės pajamų bazės'
-                      : `20 % bazinis tarifas − pajamų mokesčio kreditas (${taxYearTaxes.formatted.gpmCredit})`}
-                  </td>
-                  <td className="p-2.5 text-right text-destructive font-medium">
-                    {taxYearTaxes.formatted.gpm}
-                  </td>
-                </tr>
-
-                {taxYearTaxes.totalTaxesCents === null && (
-                  <tr className="bg-amber-500/10">
-                    <td colSpan={3} className="p-2.5 font-sans text-center text-xs text-amber-700 dark:text-amber-400">
-                      * Tiksliam GPM reikia kitų metinių progresinių pajamų sumos.
-                    </td>
-                  </tr>
+            ) : taxYearTaxes && (
+              <>
+                {taxYearTaxes.taxableProfitCents > 42_500_00 && currentTaxYear >= 2026 && (
+                  <div className="bg-muted/10 p-3 border-b flex flex-wrap items-center gap-2 text-xs">
+                    <label htmlFor="report-other-progressive-income" className="font-semibold text-muted-foreground">
+                      Kitos metinės progresinės pajamos (€):
+                    </label>
+                    <Input
+                      id="report-other-progressive-income"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={otherProgressiveIncomeCents === undefined ? '' : otherProgressiveIncomeCents / 100}
+                      onChange={(e) => setOtherProgressiveIncomeCents(
+                        Number.isFinite(e.target.valueAsNumber)
+                          ? Math.max(0, Math.round(e.target.valueAsNumber * 100))
+                          : undefined
+                      )}
+                      aria-describedby="report-other-progressive-income-help"
+                      className="h-7 w-32 text-right text-[11px]"
+                    />
+                    <span id="report-other-progressive-income-help" className="text-muted-foreground">
+                      Nežinote? Palikite tuščią — GPM bus rodomas kaip N/A.
+                    </span>
+                  </div>
                 )}
+                <table className="w-full text-xs">
+                  <thead className="bg-muted/40 border-b">
+                    <tr>
+                      <th className="p-2.5 text-left">Eilutė</th>
+                      <th className="p-2.5 text-center">Tarifas / Pastaba</th>
+                      <th className="p-2.5 text-right">Suma (€)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y font-mono">
+                    <tr className="hover:bg-muted/20">
+                      <td className="p-2.5 font-sans font-medium text-foreground">
+                        {currentTaxYear} m. pajamos (Bruto)
+                      </td>
+                      <td className="p-2.5 text-center text-muted-foreground font-sans">
+                        {incomeRecognitionLabel}
+                      </td>
+                      <td className="p-2.5 text-right font-bold text-foreground">
+                        {taxYearTaxes.formatted.grossRevenue}
+                      </td>
+                    </tr>
 
-                <tr className="hover:bg-muted/20 bg-destructive/5 font-semibold text-destructive">
-                  <td className="p-2.5 font-sans">
-                    Visi mokesčiai (VSD+PSD+GPM)
-                  </td>
-                  <td className="p-2.5 text-center font-sans text-xs">
-                    Sodra + VMI
-                  </td>
-                  <td className="p-2.5 text-right font-bold">
-                    {taxYearTaxes.formatted.totalTaxes}
-                  </td>
-                </tr>
+                    <tr className="hover:bg-muted/20 text-muted-foreground">
+                      <td className="p-2.5 font-sans">
+                        Leidžiami atskaitymai (-30%)
+                      </td>
+                      <td className="p-2.5 text-center font-sans">
+                        30% be kvitų (prezumpciniai)
+                      </td>
+                      <td className="p-2.5 text-right">
+                        -{taxYearTaxes.formatted.deductions}
+                      </td>
+                    </tr>
 
-                <tr className="bg-emerald-500/10 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 font-bold">
-                  <td className="p-2.5 font-sans flex items-center gap-1.5">
-                    <Wallet className="h-3.5 w-3.5" />
-                    Lieka į rankas (Neto)
-                  </td>
-                  <td className="p-2.5 text-center font-sans text-xs">
-                    Pajamos - Mokesčiai
-                  </td>
-                  <td className="p-2.5 text-right text-emerald-600 dark:text-emerald-400 font-bold">
-                    {taxYearTaxes.formatted.netIncome}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+                    <tr className="hover:bg-muted/20 bg-muted/10">
+                      <td className="p-2.5 font-sans font-medium text-foreground">
+                        Apmokestinamasis IV pelnas
+                      </td>
+                      <td className="p-2.5 text-center text-muted-foreground font-sans">
+                        70% pajamų
+                      </td>
+                      <td className="p-2.5 text-right font-semibold text-foreground">
+                        {taxYearTaxes.formatted.taxableProfit}
+                      </td>
+                    </tr>
+
+                    <tr className="hover:bg-muted/20">
+                      <td className="p-2.5 font-sans">
+                        VSD mokestis
+                      </td>
+                      <td className="p-2.5 text-center text-muted-foreground font-sans">
+                        {vsdRateLabel}
+                      </td>
+                      <td className="p-2.5 text-right text-destructive font-medium">
+                        {taxYearTaxes.formatted.vsd}
+                      </td>
+                    </tr>
+
+                    <tr className="hover:bg-muted/20">
+                      <td className="p-2.5 font-sans">
+                        PSD mokestis
+                      </td>
+                      <td className="p-2.5 text-center text-muted-foreground font-sans">
+                        6.98% (nuo 90% pelno)
+                      </td>
+                      <td className="p-2.5 text-right text-destructive font-medium">
+                        {taxYearTaxes.formatted.psd}
+                      </td>
+                    </tr>
+
+                    <tr className="hover:bg-muted/20">
+                      <td className="p-2.5 font-sans">
+                        GPM mokestis
+                      </td>
+                      <td className="p-2.5 text-center text-muted-foreground font-sans">
+                        {currentTaxYear >= 2026
+                          ? (taxYearTaxes.taxableProfitCents > 42_500_00
+                              ? '20 / 25 / 32 % nuo bendros metinės pajamų bazės'
+                              : `20 % bazinis tarifas − pajamų mokesčio kreditas (${taxYearTaxes.formatted.gpmCredit})`)
+                          : (taxYearTaxes.taxableProfitCents > 35_000_00
+                              ? '15 % bazinis tarifas'
+                              : `15 % bazinis tarifas − pajamų mokesčio kreditas (${taxYearTaxes.formatted.gpmCredit})`)}
+                      </td>
+                      <td className="p-2.5 text-right text-destructive font-medium">
+                        {taxYearTaxes.formatted.gpm}
+                      </td>
+                    </tr>
+
+                    {taxYearTaxes.totalTaxesCents === null && (
+                      <tr className="bg-amber-500/10">
+                        <td colSpan={3} className="p-2.5 font-sans text-center text-xs text-amber-700 dark:text-amber-400">
+                          * Tiksliam GPM reikia kitų metinių progresinių pajamų sumos.
+                        </td>
+                      </tr>
+                    )}
+
+                    <tr className="hover:bg-muted/20 bg-destructive/5 font-semibold text-destructive">
+                      <td className="p-2.5 font-sans">
+                        Visi mokesčiai (VSD+PSD+GPM)
+                      </td>
+                      <td className="p-2.5 text-center font-sans text-xs">
+                        Sodra + VMI
+                      </td>
+                      <td className="p-2.5 text-right font-bold">
+                        {taxYearTaxes.formatted.totalTaxes}
+                      </td>
+                    </tr>
+
+                    <tr className="bg-emerald-500/10 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 font-bold">
+                      <td className="p-2.5 font-sans flex items-center gap-1.5">
+                        <Wallet className="h-3.5 w-3.5" />
+                        Lieka į rankas (Neto)
+                      </td>
+                      <td className="p-2.5 text-center font-sans text-xs">
+                        Pajamos - Mokesčiai
+                      </td>
+                      <td className="p-2.5 text-right text-emerald-600 dark:text-emerald-400 font-bold">
+                        {taxYearTaxes.formatted.netIncome}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <div className="p-2.5 border-t bg-muted/20 text-[10px] text-muted-foreground">
+                  Pastaba: 30 % prezumpcinių išlaidų atskaitymo būdas taikomas, jei IV pajamos ar jų dalis nėra gaunamos iš darbdavio (GPMĮ 18 str.).
+                </div>
+              </>
+            )}
           </CardContent>
         </Card>
 
@@ -382,7 +409,7 @@ export function ReportsPage() {
                   <th className="p-2.5 text-left">Pirkėjas</th>
                   <th className="p-2.5 text-center w-24">Sąskaitų vnt.</th>
                   <th className="p-2.5 text-right w-36">Išrašyta suma</th>
-                  <th className="p-2.5 text-right w-36">Apmokėta suma</th>
+                  <th className="p-2.5 text-right w-40">Apmokėta suma (iš išrašytų)</th>
                 </tr>
               </thead>
               <tbody className="divide-y font-mono">

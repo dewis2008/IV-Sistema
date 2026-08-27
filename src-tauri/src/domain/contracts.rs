@@ -329,6 +329,7 @@ pub struct AgingReportSummary {
 pub struct ReportSummary {
     pub date_from: String,
     pub date_to: String,
+    pub tax_year: i32,
     pub tax_year_revenue_cents: i64,
     pub monthly_breakdown: Vec<MonthlyRevenuePoint>,
     pub top_clients: Vec<TopClientReportEntry>,

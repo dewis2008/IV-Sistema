@@ -38,6 +38,21 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
 
+  const [taxOptions, setTaxOptions] = useState({
+    minimumPsdMonths: 12, // Default
+    pensionAccumulation3Percent: false,
+    vsdExempt: false,
+  });
+
+  useEffect(() => {
+    if (activeSeller) {
+      setTaxOptions(prev => ({
+        ...prev,
+        minimumPsdMonths: activeSeller.isHealthInsured ? 0 : 12
+      }));
+    }
+  }, [activeSeller?.isHealthInsured]);
+
   const loadDashboard = async () => {
     try {
       const data = await getDashboardSummary(activeSeller?.id || null);
@@ -66,7 +81,12 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
   };
 
   const totalRevenue = summary?.totalRevenueCents || 0;
-  const taxBreakdown = calculateIvTaxes(totalRevenue, activeSeller?.isHealthInsured ?? true);
+  const taxBreakdown = calculateIvTaxes(totalRevenue, {
+    isHealthInsured: activeSeller?.isHealthInsured ?? true,
+    minimumPsdMonths: taxOptions.minimumPsdMonths,
+    pensionAccumulation3Percent: taxOptions.pensionAccumulation3Percent,
+    vsdExempt: taxOptions.vsdExempt,
+  });
 
   return (
     <div className="space-y-5">
@@ -195,6 +215,37 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
           </div>
         </CardHeader>
         <CardContent className="p-0">
+          <div className="bg-muted/10 p-3 border-b flex items-center gap-4 text-xs overflow-x-auto">
+            <div className="flex items-center gap-2 whitespace-nowrap">
+              <span className="font-semibold text-muted-foreground">Nedraustų mėnesių sk. (min PSD):</span>
+              <input
+                type="number"
+                min="0"
+                max="12"
+                value={taxOptions.minimumPsdMonths}
+                onChange={(e) => setTaxOptions({ ...taxOptions, minimumPsdMonths: parseInt(e.target.value) || 0 })}
+                className="w-14 h-6 px-1 border rounded text-center bg-background"
+              />
+            </div>
+            <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={taxOptions.pensionAccumulation3Percent}
+                onChange={(e) => setTaxOptions({ ...taxOptions, pensionAccumulation3Percent: e.target.checked })}
+                className="rounded border-input"
+              />
+              <span className="text-muted-foreground">Papildomai kaupiu pensijai (3 %)</span>
+            </label>
+            <label className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
+              <input
+                type="checkbox"
+                checked={taxOptions.vsdExempt}
+                onChange={(e) => setTaxOptions({ ...taxOptions, vsdExempt: e.target.checked })}
+                className="rounded border-input"
+              />
+              <span className="text-muted-foreground">VSD pirmųjų metų lengvata</span>
+            </label>
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead className="bg-muted/40 border-b">
@@ -246,7 +297,7 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
                     VSD (Valstybinis socialinis draudimas)
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    12.52% nuo 90% pelno
+                    {taxOptions.pensionAccumulation3Percent ? '15.52%' : '12.52%'} nuo 90% pelno
                   </td>
                   <td className="p-2.5 text-right text-destructive font-medium">
                     {taxBreakdown.formatted.vsd}
@@ -270,12 +321,20 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
                     GPM (Gyventojų pajamų mokestis)
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
-                    15% bazinis - 2026 m. kreditas ({taxBreakdown.formatted.gpmCredit})
+                    20 % bazinis tarifas − pajamų mokesčio kreditas ({taxBreakdown.formatted.gpmCredit})
                   </td>
                   <td className="p-2.5 text-right text-destructive font-medium">
                     {taxBreakdown.formatted.gpm}
                   </td>
                 </tr>
+
+                {taxBreakdown.totalTaxesCents === null && (
+                  <tr className="hover:bg-muted/20 bg-amber-500/10">
+                    <td colSpan={3} className="p-2.5 font-sans text-amber-700 dark:text-amber-400 text-center text-xs">
+                      * Dėl didelių pajamų ({'>'} 42 500 €) tiksliam GPM apskaičiuoti reikia įvertinti ir kitas asmens pajamas (taikomi progresiniai 20 / 25 / 32 % tarifai).
+                    </td>
+                  </tr>
+                )}
 
                 <tr className="hover:bg-muted/20 bg-destructive/5 font-semibold text-destructive">
                   <td className="p-2.5 font-sans">

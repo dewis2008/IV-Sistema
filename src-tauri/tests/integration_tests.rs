@@ -37,6 +37,8 @@ fn test_complete_invoice_lifecycle_and_triggers() {
             phone: "+37060000000".into(),
             logo_data_url: None,
             is_active: true,
+            default_hourly_rate_cents: None,
+            is_health_insured: true,
         },
     )
     .unwrap();

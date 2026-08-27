@@ -138,6 +138,8 @@ mod tests {
             is_active: true,
             created_at: "2026-08-26T00:00:00Z".into(),
             updated_at: "2026-08-26T00:00:00Z".into(),
+            default_hourly_rate_cents: None,
+            is_health_insured: true,
         }
     }
 

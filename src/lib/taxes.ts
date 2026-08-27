@@ -1,14 +1,221 @@
 import { formatMoneyEur } from './money';
 
-export const DEDUCTION_RATE = 0.30; // 30% leidžiami atskaitymai
-export const TAXABLE_PROFIT_RATE = 0.70; // 70% apmokestinamasis pelnas
-export const SODRA_BASE_RATE = 0.90; // 90% pelno yra Sodros bazė
-export const VSD_RATE = 0.1252; // 12.52% VSD tarifas
-export const PSD_RATE = 0.0698; // 6.98% PSD tarifas
-export const GPM_BASE_RATE = 0.15; // 15% bazinis GPM tarifas
+export const TAX_2026 = {
+  // GPM
+  GPM_CREDIT_LIMIT_1: 20_000_00n, // €20,000.00
+  GPM_CREDIT_LIMIT_2: 42_500_00n, // €42,500.00
 
-export const GPM_TIER_1_LIMIT_EUR = 20_000; // Iki 20 000 € pelno efektyvus tarifas 5%
-export const GPM_TIER_2_LIMIT_EUR = 35_000; // 20 000 - 35 000 € pelno kreditas tolygiai mažėja iki 0
+  // 2026 progressive GPM thresholds
+  VDU_36: 83_237_40n,
+  VDU_60: 138_729_00n,
+
+  // Sodra
+  SODRA_BASE_PERCENT_BP: 9000n, // 90.00%
+
+  VSD_BP: 1252n,               // 12.52%
+  VSD_WITH_PENSION_BP: 1552n,  // 15.52%
+  PSD_BP: 698n,                // 6.98%
+
+  // 2026
+  MMA: 1_153_00n,
+  PSD_MONTHLY_MIN: 80_48n,
+
+  // 43 VDU
+  SODRA_MAX_BASE: 99_422_45n,
+} as const;
+
+function mulDivRound(
+  value: bigint,
+  numerator: bigint,
+  denominator: bigint
+): bigint {
+  return (value * numerator + denominator / 2n) / denominator;
+}
+
+function percentBp(value: bigint, basisPoints: bigint): bigint {
+  return mulDivRound(value, basisPoints, 10_000n);
+}
+
+function calculateSodraBase(taxableProfit: bigint): bigint {
+  const base = percentBp(
+    taxableProfit,
+    TAX_2026.SODRA_BASE_PERCENT_BP
+  );
+
+  return base > TAX_2026.SODRA_MAX_BASE
+    ? TAX_2026.SODRA_MAX_BASE
+    : base;
+}
+
+function calculateVsd(params: {
+  taxableProfit: bigint;
+  pensionAccumulation3Percent: boolean;
+  vsdExempt: boolean;
+}): bigint {
+  if (params.vsdExempt) {
+    return 0n;
+  }
+
+  const base = calculateSodraBase(params.taxableProfit);
+
+  const rate = params.pensionAccumulation3Percent
+    ? TAX_2026.VSD_WITH_PENSION_BP
+    : TAX_2026.VSD_BP;
+
+  return percentBp(base, rate);
+}
+
+function calculateAnnualPsdFromProfit(
+  taxableProfit: bigint
+): bigint {
+  const base = calculateSodraBase(taxableProfit);
+  return percentBp(base, TAX_2026.PSD_BP);
+}
+
+function calculatePsd(params: {
+  taxableProfit: bigint;
+  minimumPsdMonths: number;
+  psdFullyExempt?: boolean;
+}): bigint {
+  if (params.psdFullyExempt) {
+    return 0n;
+  }
+
+  const annualFromProfit =
+    calculateAnnualPsdFromProfit(params.taxableProfit);
+
+  const minimum =
+    TAX_2026.PSD_MONTHLY_MIN *
+    BigInt(params.minimumPsdMonths);
+
+  return annualFromProfit > minimum
+    ? annualFromProfit
+    : minimum;
+}
+
+function calculateGpmCreditRange(
+  taxableProfit: bigint
+): bigint {
+  const twentyThousand = 20_000_00n;
+  const baseFivePercent = percentBp(taxableProfit, 500n);
+  const extra = mulDivRound(
+    taxableProfit * (taxableProfit - twentyThousand),
+    2n,
+    30_000_000n
+  );
+  return baseFivePercent + extra;
+}
+
+function progressiveGpm2026(income: bigint): bigint {
+  const LIMIT_36_VDU = TAX_2026.VDU_36;
+  const LIMIT_60_VDU = TAX_2026.VDU_60;
+
+  let tax = 0n;
+
+  const tier1 =
+    income < LIMIT_36_VDU
+      ? income
+      : LIMIT_36_VDU;
+
+  tax += percentBp(tier1, 2000n);
+
+  if (income <= LIMIT_36_VDU) {
+    return tax;
+  }
+
+  const tier2 =
+    income < LIMIT_60_VDU
+      ? income - LIMIT_36_VDU
+      : LIMIT_60_VDU - LIMIT_36_VDU;
+
+  tax += percentBp(tier2, 2500n);
+
+  if (income <= LIMIT_60_VDU) {
+    return tax;
+  }
+
+  tax += percentBp(
+    income - LIMIT_60_VDU,
+    3200n
+  );
+
+  return tax;
+}
+
+type GpmResult =
+  | {
+      amount: bigint;
+      mode: 'credit';
+      exact: true;
+      creditAmount: bigint;
+    }
+  | {
+      amount: bigint;
+      mode: 'progressive';
+      exact: true;
+      creditAmount: bigint;
+    }
+  | {
+      amount: null;
+      mode: 'requires-other-income';
+      exact: false;
+      creditAmount: bigint;
+    };
+
+function calculateGpm2026(params: {
+  taxableProfit: bigint;
+  hasOtherProgressiveIncome: boolean;
+}): GpmResult {
+  const p = params.taxableProfit;
+
+  if (p <= 0n) {
+    return {
+      amount: 0n,
+      mode: 'credit',
+      exact: true,
+      creditAmount: 0n,
+    };
+  }
+
+  if (p <= TAX_2026.GPM_CREDIT_LIMIT_1) {
+    // 5% rate -> PMK = 15%
+    const twentyPercent = percentBp(p, 2000n);
+    const amount = percentBp(p, 500n);
+    return {
+      amount,
+      mode: 'credit',
+      exact: true,
+      creditAmount: twentyPercent - amount,
+    };
+  }
+
+  if (p <= TAX_2026.GPM_CREDIT_LIMIT_2) {
+    const amount = calculateGpmCreditRange(p);
+    const twentyPercent = percentBp(p, 2000n);
+    return {
+      amount,
+      mode: 'credit',
+      exact: true,
+      creditAmount: twentyPercent - amount,
+    };
+  }
+
+  if (params.hasOtherProgressiveIncome) {
+    return {
+      amount: null,
+      mode: 'requires-other-income',
+      exact: false,
+      creditAmount: 0n,
+    };
+  }
+
+  return {
+    amount: progressiveGpm2026(p),
+    mode: 'progressive',
+    exact: true,
+    creditAmount: 0n,
+  };
+}
 
 export interface IvTaxBreakdown {
   grossRevenueCents: number;
@@ -19,10 +226,10 @@ export interface IvTaxBreakdown {
   psdCents: number;
   gpmBaseCents: number;
   gpmCreditCents: number;
-  gpmCents: number;
-  totalTaxesCents: number;
-  netIncomeCents: number;
-  effectiveTaxRatePercent: number;
+  gpmCents: number | null;
+  totalTaxesCents: number | null;
+  netIncomeCents: number | null;
+  effectiveTaxRatePercent: number | null;
   formatted: {
     grossRevenue: string;
     deductions: string;
@@ -39,23 +246,23 @@ export interface IvTaxBreakdown {
   };
 }
 
-/**
- * Apskaičiuoja 2026 m. Lietuvos Individualios veiklos pagal pažymą mokesčius:
- * - 30% prezumpciniai leidžiami atskaitymai
- * - Apmokestinamasis IV pelnas: 70% pajamų
- * - VSD: 12.52% nuo 90% pelno
- * - PSD: 6.98% nuo 90% pelno. Jei !isHealthInsured, taikomas minimumas (80,48 € / mėn).
- * - GPM (2026 m. taisyklės):
- *   - Pelnas <= 20 000 €: GPM 5%
- *   - Pelnas 20 000 - 42 500 €: efektyvus tarifas auga nuo 5% iki 20%
- *   - Pelnas > 42 500 €: taikomos progresinės 20 / 25 / 32 % pakopos.
- */
+export interface TaxInputOptions {
+  isHealthInsured?: boolean;
+  minimumPsdMonths?: number;
+  pensionAccumulation3Percent?: boolean;
+  vsdExempt?: boolean;
+  psdFullyExempt?: boolean;
+  hasOtherProgressiveIncome?: boolean;
+}
+
 export function calculateIvTaxes(
   revenueCents: number,
-  isHealthInsured: boolean = true,
-  monthsWorked: number = 12
+  optionsOrIsHealthInsured?: boolean | TaxInputOptions,
+  legacyMonthsWorked?: number
 ): IvTaxBreakdown {
-  if (revenueCents <= 0) {
+  const grossIncome = BigInt(Math.max(0, Math.round(revenueCents)));
+  
+  if (grossIncome <= 0n) {
     return {
       grossRevenueCents: 0,
       deductionsCents: 0,
@@ -81,97 +288,88 @@ export function calculateIvTaxes(
         gpm: formatMoneyEur(0),
         totalTaxes: formatMoneyEur(0),
         netIncome: formatMoneyEur(0),
-        effectiveTaxRate: '0.00 %',
+        effectiveTaxRate: '0,00 %',
       },
     };
   }
 
-  const grossRevenueCents = Math.round(revenueCents);
+  // Parse options for backwards compatibility
+  let opts: TaxInputOptions = {};
+  if (typeof optionsOrIsHealthInsured === 'boolean') {
+    opts.isHealthInsured = optionsOrIsHealthInsured;
+  } else if (optionsOrIsHealthInsured) {
+    opts = optionsOrIsHealthInsured;
+  }
+  
+  const isHealthInsured = opts.isHealthInsured ?? true;
+  const minimumPsdMonths = opts.minimumPsdMonths ?? (isHealthInsured ? 0 : (legacyMonthsWorked ?? 12));
+  const pensionAccumulation3Percent = opts.pensionAccumulation3Percent ?? false;
+  const vsdExempt = opts.vsdExempt ?? false;
+  const psdFullyExempt = opts.psdFullyExempt ?? false;
+  const hasOtherProgressiveIncome = opts.hasOtherProgressiveIncome ?? false;
 
-  // 1. 30% leidžiami atskaitymai
-  const deductionsCents = Math.round(grossRevenueCents * DEDUCTION_RATE);
+  const expenses = percentBp(grossIncome, 3000n);
+  const taxableProfit = grossIncome > expenses ? grossIncome - expenses : 0n;
+  const sodraBase = calculateSodraBase(taxableProfit);
 
-  // 2. Apmokestinamasis IV pelnas (70%)
-  const taxableProfitCents = grossRevenueCents - deductionsCents;
-  const profitEur = taxableProfitCents / 100;
+  const vsd = calculateVsd({
+    taxableProfit,
+    pensionAccumulation3Percent,
+    vsdExempt,
+  });
 
-  // 3. Sodra bazė (90% pelno)
-  const sodraBaseCents = Math.round(taxableProfitCents * SODRA_BASE_RATE);
-  const sodraBaseEur = sodraBaseCents / 100;
+  const psd = calculatePsd({
+    taxableProfit,
+    minimumPsdMonths,
+    psdFullyExempt,
+  });
 
-  // 4. VSD (12.52% nuo Sodra bazės)
-  const vsdCents = Math.round(sodraBaseEur * VSD_RATE * 100);
+  const gpm = calculateGpm2026({
+    taxableProfit,
+    hasOtherProgressiveIncome,
+  });
+  
+  const twentyPercentGpmBase = percentBp(taxableProfit, 2000n);
 
-  // 5. PSD (6.98% nuo Sodra bazės)
-  let psdCents = Math.round(sodraBaseEur * PSD_RATE * 100);
-  if (!isHealthInsured) {
-    const psdMinCents = Math.round(80.48 * monthsWorked * 100);
-    if (psdCents < psdMinCents) {
-      psdCents = psdMinCents;
-    }
+  const knownTaxes = vsd + psd + (gpm.amount ?? 0n);
+  const totalTaxes = gpm.amount !== null ? knownTaxes : null;
+  const netIncome = gpm.amount !== null ? grossIncome - knownTaxes : null;
+  
+  let effectiveTaxRate = 0;
+  if (totalTaxes !== null && grossIncome > 0n) {
+    // scale by 10,000 for 2 decimal places (e.g. 15.79%)
+    const rateBp = mulDivRound(totalTaxes, 10_000n, grossIncome);
+    effectiveTaxRate = Number(rateBp) / 100;
   }
 
-  // 6. GPM pagal 2026 m. taisykles
-  let gpmCents = 0;
-  if (profitEur <= 20_000) {
-    gpmCents = Math.round(profitEur * 0.05 * 100);
-  } else if (profitEur <= 42_500) {
-    const credit = profitEur * (0.15 - (2 / 300_000) * (profitEur - 20_000));
-    gpmCents = Math.max(0, Math.round((profitEur * 0.20 - credit) * 100));
-  } else {
-    const VDU36 = 83_237.40;
-    const VDU60 = 138_729.00;
-
-    let gpmEur = 0;
-    if (profitEur <= VDU36) {
-      gpmEur = profitEur * 0.20;
-    } else if (profitEur <= VDU60) {
-      gpmEur = VDU36 * 0.20 + (profitEur - VDU36) * 0.25;
-    } else {
-      gpmEur = VDU36 * 0.20 + (VDU60 - VDU36) * 0.25 + (profitEur - VDU60) * 0.32;
-    }
-    gpmCents = Math.round(gpmEur * 100);
-  }
-
-  // Tiesiog dėl atgalinio suderinamumo (nes formuluotės pasikeitė, GPM bazė nebe 15%)
-  const gpmBaseCents = gpmCents;
-  const gpmCreditCents = 0;
-
-  // 7. Visi mokesčiai
-  const totalTaxesCents = vsdCents + psdCents + gpmCents;
-
-  // 8. Lieka į rankas
-  const netIncomeCents = grossRevenueCents - totalTaxesCents;
-
-  // 9. Efektyvus mokesčių tarifas procentais (15.785% -> 15.79%)
-  const effectiveTaxRatePercent = Math.round((totalTaxesCents / grossRevenueCents) * 100 * 100) / 100;
-
-  return {
-    grossRevenueCents,
-    deductionsCents,
-    taxableProfitCents,
-    sodraBaseCents,
-    vsdCents,
-    psdCents,
-    gpmBaseCents,
-    gpmCreditCents,
-    gpmCents,
-    totalTaxesCents,
-    netIncomeCents,
-    effectiveTaxRatePercent,
+  const result = {
+    grossRevenueCents: Number(grossIncome),
+    deductionsCents: Number(expenses),
+    taxableProfitCents: Number(taxableProfit),
+    sodraBaseCents: Number(sodraBase),
+    vsdCents: Number(vsd),
+    psdCents: Number(psd),
+    gpmBaseCents: Number(twentyPercentGpmBase),
+    gpmCreditCents: Number(gpm.creditAmount),
+    gpmCents: gpm.amount !== null ? Number(gpm.amount) : null,
+    totalTaxesCents: totalTaxes !== null ? Number(totalTaxes) : null,
+    netIncomeCents: netIncome !== null ? Number(netIncome) : null,
+    effectiveTaxRatePercent: totalTaxes !== null ? effectiveTaxRate : null,
     formatted: {
-      grossRevenue: formatMoneyEur(grossRevenueCents),
-      deductions: formatMoneyEur(deductionsCents),
-      taxableProfit: formatMoneyEur(taxableProfitCents),
-      sodraBase: formatMoneyEur(sodraBaseCents),
-      vsd: formatMoneyEur(vsdCents),
-      psd: formatMoneyEur(psdCents),
-      gpmBase: formatMoneyEur(gpmBaseCents),
-      gpmCredit: formatMoneyEur(gpmCreditCents),
-      gpm: formatMoneyEur(gpmCents),
-      totalTaxes: formatMoneyEur(totalTaxesCents),
-      netIncome: formatMoneyEur(netIncomeCents),
-      effectiveTaxRate: `${effectiveTaxRatePercent.toFixed(2).replace('.', ',')} %`,
+      grossRevenue: formatMoneyEur(Number(grossIncome)),
+      deductions: formatMoneyEur(Number(expenses)),
+      taxableProfit: formatMoneyEur(Number(taxableProfit)),
+      sodraBase: formatMoneyEur(Number(sodraBase)),
+      vsd: formatMoneyEur(Number(vsd)),
+      psd: formatMoneyEur(Number(psd)),
+      gpmBase: formatMoneyEur(Number(twentyPercentGpmBase)),
+      gpmCredit: formatMoneyEur(Number(gpm.creditAmount)),
+      gpm: gpm.amount !== null ? formatMoneyEur(Number(gpm.amount)) : 'N/A*',
+      totalTaxes: totalTaxes !== null ? formatMoneyEur(Number(totalTaxes)) : 'N/A*',
+      netIncome: netIncome !== null ? formatMoneyEur(Number(netIncome)) : 'N/A*',
+      effectiveTaxRate: totalTaxes !== null ? `${effectiveTaxRate.toFixed(2).replace('.', ',')} %` : 'N/A*',
     },
   };
+  
+  return result;
 }

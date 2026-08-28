@@ -1,6 +1,6 @@
 # IV Sistema
 
-**IV Sistema** is an offline macOS desktop application for creating and managing invoices. It is designed for Lithuanian individual activity and small-business workflows: sellers, clients, invoice series, payments, credit notes, financial summaries, CSV exports, PDFs, and encrypted backups are all managed locally.
+**IV Sistema** is an offline macOS desktop application for creating and managing invoices. It is designed for Lithuanian individual activity and small-business workflows: sellers, clients, invoice series, payments, credit notes, financial summaries, Excel exports, PDFs, and encrypted backups are all managed locally.
 
 The application has no cloud backend or HTTP API. The UI communicates with the local Rust core through Tauri IPC, and data is stored in a SQLite database in the application data directory.
 
@@ -12,7 +12,7 @@ The application has no cloud backend or HTTP API. The UI communicates with the l
 - Create credit notes linked to issued invoices.
 - Generate and save invoice PDFs with bundled fonts that support Lithuanian characters.
 - View dashboard and reporting summaries, including income-recognition information.
-- Export invoices and clients to CSV.
+- Export invoices and clients to formatted Excel files.
 - Create password-protected `.ivbackup` backups and restore them when needed.
 - Use light or dark mode and keyboard shortcuts for common navigation.
 

@@ -45,7 +45,7 @@ Kiekvienoje išrašytoje sąskaitoje faktūroje (`issued`) privalo būti šie la
 
 ## 5. Sąmoningai Neįtrauktos Funkcijos (v1 ribos)
 
-- Nėra tiesioginio i.SAF / i.APS XML eksporto (eksportuojamas standartinis CSV buhalterinėms programoms).
+- Nėra tiesioginio i.SAF / i.APS XML eksporto (eksportuojami Excel failai buhalterinėms programoms).
 - Nėra kasos aparatų ar PPK (Pinigų priėmimo kvitų) integracijos.
 - Nėra automatinių mokesčių deklaracijų teikimo.
 - Nėra internetinių mokėjimo vartų (Stripe, Kevin ir kt.) integracijos — tik offline atsiskaitymų registravimas.

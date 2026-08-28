@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import { Client } from '@/bindings/api';
-import { getClients, archiveClient, exportClientsCsv } from '@/lib/ipc';
+import { getClients, archiveClient, exportClientsXlsx } from '@/lib/ipc';
 import { DataTable, SortableHeader } from '@/components/data-table/DataTable';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -51,18 +51,18 @@ export function ClientsPage() {
     }
   };
 
-  const handleExportCsv = async () => {
+  const handleExportXlsx = async () => {
     try {
       const filePath = await save({
-        filters: [{ name: 'CSV failas', extensions: ['csv'] }],
-        defaultPath: `klientai_${new Date().toISOString().split('T')[0]}.csv`,
+        filters: [{ name: 'Excel failas', extensions: ['xlsx'] }],
+        defaultPath: `klientai_${new Date().toISOString().split('T')[0]}.xlsx`,
       });
       if (filePath) {
-        await exportClientsCsv(filePath);
-        toast.success('Eksportuota', 'Klientų sąrašas išsaugotas į CSV');
+        await exportClientsXlsx(filePath);
+        toast.success('Eksportuota', 'Klientų sąrašas išsaugotas į Excel failą');
       }
     } catch (err: any) {
-      toast.error('Klaida', err?.message || 'Nepavyko eksportuoti CSV');
+      toast.error('Klaida', err?.message || 'Nepavyko eksportuoti Excel failo');
     }
   };
 
@@ -175,9 +175,9 @@ export function ClientsPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleExportCsv}>
+          <Button variant="outline" size="sm" onClick={handleExportXlsx}>
             <Download className="h-3.5 w-3.5 mr-1.5" />
-            Eksportuoti CSV
+            Eksportuoti Excel
           </Button>
           <Button
             size="sm"

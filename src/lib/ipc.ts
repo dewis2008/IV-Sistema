@@ -112,11 +112,11 @@ export const createBackup = (targetPath: string, password: string) =>
 export const restoreBackup = (backupFilePath: string, password: string) =>
   safeInvoke<RestoreResult>('restore_backup_cmd', { backupFilePath, password });
 
-// ----------------- CSV EXPORTS -----------------
-export const exportInvoicesCsv = (query: InvoiceFilterQuery, targetPath: string) =>
-  safeInvoke<string>('export_invoices_csv_cmd', { query, targetPath });
-export const exportClientsCsv = (targetPath: string) =>
-  safeInvoke<string>('export_clients_csv_cmd', { targetPath });
+// ----------------- EXCEL EXPORTS -----------------
+export const exportInvoicesXlsx = (query: InvoiceFilterQuery, targetPath: string) =>
+  safeInvoke<string>('export_invoices_xlsx_cmd', { query, targetPath });
+export const exportClientsXlsx = (targetPath: string) =>
+  safeInvoke<string>('export_clients_xlsx_cmd', { targetPath });
 
 // ----------------- SETTINGS -----------------
 export const getSetting = (key: string) =>

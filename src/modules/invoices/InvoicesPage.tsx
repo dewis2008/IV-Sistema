@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import { Invoice, InvoiceDetail } from '@/bindings/api';
-import { getInvoices, getInvoiceDetail, deleteDraft, exportInvoicesCsv } from '@/lib/ipc';
+import { getInvoices, getInvoiceDetail, deleteDraft, exportInvoicesXlsx } from '@/lib/ipc';
 import { useSeller } from '@/app/providers';
 import { DataTable, SortableHeader } from '@/components/data-table/DataTable';
 import { Button } from '@/components/ui/button';
@@ -105,14 +105,14 @@ export function InvoicesPage() {
     }
   };
 
-  const handleExportCsv = async () => {
+  const handleExportXlsx = async () => {
     try {
       const filePath = await save({
-        filters: [{ name: 'CSV failas', extensions: ['csv'] }],
-        defaultPath: `saskaitos_${new Date().toISOString().split('T')[0]}.csv`,
+        filters: [{ name: 'Excel failas', extensions: ['xlsx'] }],
+        defaultPath: `saskaitos_${new Date().toISOString().split('T')[0]}.xlsx`,
       });
       if (filePath) {
-        await exportInvoicesCsv(
+        await exportInvoicesXlsx(
           {
             sellerProfileId: activeSeller?.id || null,
             clientId: null,
@@ -129,10 +129,10 @@ export function InvoicesPage() {
           },
           filePath
         );
-        toast.success('Eksportuota', 'Sąskaitų sąrašas išsaugotas į CSV');
+        toast.success('Eksportuota', 'Sąskaitų sąrašas išsaugotas į Excel failą');
       }
     } catch (err: any) {
-      toast.error('Klaida', err?.message || 'Nepavyko eksportuoti CSV');
+      toast.error('Klaida', err?.message || 'Nepavyko eksportuoti Excel failo');
     }
   };
 
@@ -278,9 +278,9 @@ export function InvoicesPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleExportCsv}>
+          <Button variant="outline" size="sm" onClick={handleExportXlsx}>
             <Download className="h-3.5 w-3.5 mr-1.5" />
-            Eksportuoti CSV
+            Eksportuoti Excel
           </Button>
           <Button
             size="sm"

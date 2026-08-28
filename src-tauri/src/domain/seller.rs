@@ -87,4 +87,3 @@ mod tests {
         assert!(validate_tax_profile(&TaxProfile { minimum_psd_months: 13, ..TaxProfile::default() }).is_err());
     }
 }
-

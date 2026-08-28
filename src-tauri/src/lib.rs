@@ -10,7 +10,7 @@ use commands::backup::{create_backup_cmd, restore_backup_cmd};
 use commands::clients::{
     archive_client_cmd, get_client_cmd, get_clients_cmd, save_client_cmd,
 };
-use commands::exports::{export_clients_csv_cmd, export_invoices_csv_cmd};
+use commands::exports::{export_clients_xlsx_cmd, export_invoices_xlsx_cmd};
 use commands::invoices::{
     create_credit_note_cmd, delete_draft_cmd, get_invoice_detail_cmd, get_invoices_cmd,
     issue_invoice_cmd, save_draft_cmd,
@@ -99,8 +99,8 @@ pub fn run() {
             save_invoice_pdf_to_path_cmd,
             create_backup_cmd,
             restore_backup_cmd,
-            export_invoices_csv_cmd,
-            export_clients_csv_cmd,
+            export_invoices_xlsx_cmd,
+            export_clients_xlsx_cmd,
             get_setting_cmd,
             set_setting_cmd,
             get_app_storage_info_cmd,

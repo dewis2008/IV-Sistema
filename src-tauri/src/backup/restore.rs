@@ -298,4 +298,3 @@ mod tests {
         assert_eq!(std::fs::read(&restored_pdf).unwrap(), b"%PDF-1.4 dummy pdf content");
     }
 }
-

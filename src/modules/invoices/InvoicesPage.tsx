@@ -296,8 +296,8 @@ export function InvoicesPage() {
       </div>
 
       {/* Filtrų juosta */}
-      <div className="grid grid-cols-6 gap-2.5 bg-card p-3 rounded-lg border text-xs">
-        <div className="col-span-2 relative">
+      <div className="grid min-w-0 grid-cols-1 gap-2.5 bg-card p-3 rounded-lg border text-xs sm:grid-cols-2 xl:grid-cols-6">
+        <div className="relative min-w-0 sm:col-span-2 xl:col-span-2">
           <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input
             value={search}
@@ -310,7 +310,7 @@ export function InvoicesPage() {
           />
         </div>
 
-        <div>
+        <div className="min-w-0">
           <Select
             value={statusFilter}
             onChange={(e) => {
@@ -325,7 +325,7 @@ export function InvoicesPage() {
           </Select>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <Select
             value={paymentStatusFilter}
             onChange={(e) => {
@@ -342,7 +342,7 @@ export function InvoicesPage() {
           </Select>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <Select
             value={kindFilter}
             onChange={(e) => {
@@ -357,7 +357,7 @@ export function InvoicesPage() {
           </Select>
         </div>
 
-        <div className="flex gap-1.5">
+        <div className="grid min-w-0 grid-cols-2 gap-1.5">
           <Input
             type="date"
             value={dateFrom}
@@ -366,7 +366,7 @@ export function InvoicesPage() {
               setPage(1);
             }}
             placeholder="Nuo"
-            className="h-8 text-[11px]"
+            className="h-8 min-w-0 text-[11px]"
           />
           <Input
             type="date"
@@ -376,7 +376,7 @@ export function InvoicesPage() {
               setPage(1);
             }}
             placeholder="Iki"
-            className="h-8 text-[11px]"
+            className="h-8 min-w-0 text-[11px]"
           />
         </div>
       </div>

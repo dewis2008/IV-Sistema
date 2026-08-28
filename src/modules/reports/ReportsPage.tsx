@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { formatMoneyEur } from '@/lib/money';
 import { calculateIvTaxes, getSupportedTaxYears, isTaxYearSupported } from '@/lib/taxes';
-import { getCurrentYearRange, getCurrentMonthRange } from '@/lib/date';
+import { getCurrentYearRange, getCurrentMonthRange, getDateRangeError } from '@/lib/date';
 import { useToast } from '@/components/ui/toast';
 import { BarChart3, Calculator, Users, Clock, Wallet, AlertTriangle } from 'lucide-react';
 
@@ -31,8 +31,10 @@ export function ReportsPage() {
   const [dateTo, setDateTo] = useState(defaultRange.dateTo);
   const [summary, setSummary] = useState<ReportSummary | null>(null);
   const [otherProgressiveIncomeCents, setOtherProgressiveIncomeCents] = useState<number | undefined>();
+  const dateRangeError = getDateRangeError(dateFrom, dateTo);
 
   const loadReports = async () => {
+    if (dateRangeError) return;
     try {
       const data = await getReportSummary(activeSeller?.id || null, dateFrom, dateTo);
       setSummary(data);
@@ -43,7 +45,7 @@ export function ReportsPage() {
 
   useEffect(() => {
     loadReports();
-  }, [activeSeller, dateFrom, dateTo]);
+  }, [activeSeller, dateFrom, dateTo, dateRangeError]);
 
   // Formatuojame duomenis Recharts grafikui
   const chartData = (summary?.monthlyBreakdown || []).map((m) => ({
@@ -114,6 +116,8 @@ export function ReportsPage() {
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
+              max={dateTo || undefined}
+              aria-invalid={Boolean(dateRangeError)}
               className="h-7 w-32 text-[11px]"
             />
             <span className="text-muted-foreground">Iki:</span>
@@ -121,11 +125,14 @@ export function ReportsPage() {
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
+              min={dateFrom || undefined}
+              aria-invalid={Boolean(dateRangeError)}
               className="h-7 w-32 text-[11px]"
             />
           </div>
         </div>
       </div>
+      {dateRangeError && <p role="alert" className="text-xs text-destructive">{dateRangeError}</p>}
 
       {/* Grafikas: Mėnesinė apyvarta ir pinigų srautai */}
       <Card>

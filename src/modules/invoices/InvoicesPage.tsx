@@ -20,16 +20,12 @@ import {
 } from 'lucide-react';
 import { formatMoneyEur } from '@/lib/money';
 import { calculateInvoiceTaxReserve, calculateIvTaxes, isTaxYearSupported } from '@/lib/taxes';
+import { getCurrentYearRange, getDateRangeError } from '@/lib/date';
 import { useToast } from '@/components/ui/toast';
 import { save } from '@tauri-apps/plugin-dialog';
 import { InvoiceEditorModal } from './InvoiceEditorModal';
 import { InvoiceDetailModal } from './InvoiceDetailModal';
 import { Modal } from '@/components/ui/modal';
-
-const formatInvoiceFilterDate = (value: string) => {
-  const [year, month, day] = value.split('-');
-  return year && month && day ? `${year}/${month}/${day}` : '';
-};
 
 export function InvoicesPage() {
   const toast = useToast();
@@ -47,8 +43,10 @@ export function InvoicesPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [paymentStatusFilter, setPaymentStatusFilter] = useState('all');
   const [kindFilter, setKindFilter] = useState('all');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
+  const defaultDateRange = getCurrentYearRange();
+  const [dateFrom, setDateFrom] = useState(defaultDateRange.dateFrom);
+  const [dateTo, setDateTo] = useState(defaultDateRange.dateTo);
+  const dateRangeError = getDateRangeError(dateFrom, dateTo);
 
   // Modalų būsenos
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -60,6 +58,7 @@ export function InvoicesPage() {
   const [isDeleting, setIsDeleting] = useState(false);
 
   const loadInvoices = useCallback(async () => {
+    if (dateRangeError) return;
     try {
       setIsLoading(true);
       const invoiceQuery = {
@@ -89,11 +88,15 @@ export function InvoicesPage() {
     } finally {
       setIsLoading(false);
     }
-  }, [activeSeller, statusFilter, paymentStatusFilter, kindFilter, dateFrom, dateTo, search, page, pageSize]);
+  }, [activeSeller, statusFilter, paymentStatusFilter, kindFilter, dateFrom, dateTo, search, page, pageSize, dateRangeError]);
 
   useEffect(() => {
+    if (dateRangeError) {
+      setIsLoading(false);
+      return;
+    }
     loadInvoices();
-  }, [loadInvoices]);
+  }, [loadInvoices, dateRangeError]);
 
   const handleRowClick = async (inv: Invoice) => {
     try {
@@ -133,6 +136,7 @@ export function InvoicesPage() {
   };
 
   const handleExportXlsx = async () => {
+    if (dateRangeError) return;
     try {
       const filePath = await save({
         filters: [{ name: 'Excel failas', extensions: ['xlsx'] }],
@@ -352,7 +356,7 @@ export function InvoicesPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={handleExportXlsx}>
+          <Button variant="outline" size="sm" onClick={handleExportXlsx} disabled={Boolean(dateRangeError)}>
             <Download className="h-3.5 w-3.5 mr-1.5" />
             Eksportuoti Excel
           </Button>
@@ -432,47 +436,32 @@ export function InvoicesPage() {
         </div>
 
         <div className="grid min-w-0 grid-cols-2 gap-1.5">
-          <div className="relative">
-            <Input
-              type="text"
-              value={formatInvoiceFilterDate(dateFrom)}
-              placeholder="YYYY/MM/DD"
-              readOnly
-              tabIndex={-1}
-              className="h-8 min-w-0 text-[11px] pointer-events-none"
-            />
-            <Input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => {
-                setDateFrom(e.target.value);
-                setPage(1);
-              }}
-              aria-label="Data nuo"
-              className="absolute inset-0 h-8 min-w-0 cursor-pointer opacity-0"
-            />
-          </div>
-          <div className="relative">
-            <Input
-              type="text"
-              value={formatInvoiceFilterDate(dateTo)}
-              placeholder="YYYY/MM/DD"
-              readOnly
-              tabIndex={-1}
-              className="h-8 min-w-0 text-[11px] pointer-events-none"
-            />
-            <Input
-              type="date"
-              value={dateTo}
-              onChange={(e) => {
-                setDateTo(e.target.value);
-                setPage(1);
-              }}
-              aria-label="Data iki"
-              className="absolute inset-0 h-8 min-w-0 cursor-pointer opacity-0"
-            />
-          </div>
+          <Input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => {
+              setDateFrom(e.target.value);
+              setPage(1);
+            }}
+            max={dateTo || undefined}
+            aria-invalid={Boolean(dateRangeError)}
+            aria-label="Data nuo"
+            className="h-8 min-w-0 text-[11px]"
+          />
+          <Input
+            type="date"
+            value={dateTo}
+            onChange={(e) => {
+              setDateTo(e.target.value);
+              setPage(1);
+            }}
+            min={dateFrom || undefined}
+            aria-invalid={Boolean(dateRangeError)}
+            aria-label="Data iki"
+            className="h-8 min-w-0 text-[11px]"
+          />
         </div>
+        {dateRangeError && <p role="alert" className="col-span-full text-xs text-destructive">{dateRangeError}</p>}
       </div>
 
       {/* Lentelė */}

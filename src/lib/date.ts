@@ -65,3 +65,10 @@ export function getCurrentYearRange(): { dateFrom: string; dateTo: string } {
     dateTo: `${year}-12-31`,
   };
 }
+
+/** Grąžina klaidą, kai datos filtro rėžiai sudaro negaliojantį intervalą. */
+export function getDateRangeError(dateFrom: string, dateTo: string): string | null {
+  return dateFrom && dateTo && dateFrom > dateTo
+    ? 'Pabaigos data negali būti ankstesnė už pradžios datą.'
+    : null;
+}

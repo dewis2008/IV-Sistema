@@ -18,6 +18,13 @@ pub fn list_invoices(
     conn: &Connection,
     query: &InvoiceFilterQuery,
 ) -> Result<InvoiceListResponse, AppError> {
+    match (&query.date_from, &query.date_to) {
+        (Some(date_from), Some(date_to)) if !date_from.is_empty() && !date_to.is_empty() => {
+            crate::domain::validation::validate_date_range(date_from, date_to)?;
+        }
+        _ => {}
+    }
+
     let mut where_clauses = Vec::new();
     let mut params_vec: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
 

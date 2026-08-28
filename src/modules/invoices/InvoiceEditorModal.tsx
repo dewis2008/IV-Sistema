@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { Fragment, useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -386,64 +386,77 @@ export function InvoiceEditorModal({
                     const quantityErrorId = `invoice-item-${idx}-quantity-error`;
                     const priceErrorId = `invoice-item-${idx}-price-error`;
                     return (
-                      <tr key={idx} className="hover:bg-muted/20">
-                        <td className="p-2 text-muted-foreground text-center">{idx + 1}</td>
-                        <td className="p-2">
-                          <Input
-                            value={item.description}
-                            onChange={(e) => updateItem(idx, 'description', e.target.value)}
-                            placeholder="Suteiktos paslaugos ar prekės pavadinimas"
-                            className="h-7"
-                          />
-                        </td>
-                        <td className="p-2">
-                          <Input
-                            value={item.unit}
-                            onChange={(e) => updateItem(idx, 'unit', e.target.value)}
-                            placeholder="vnt."
-                            className="h-7"
-                          />
-                        </td>
-                        <td className="p-2">
-                          <Input
-                            value={item.quantityStr}
-                            onChange={(e) => updateItem(idx, 'quantityStr', e.target.value)}
-                            placeholder={isTime ? '10:44' : '1'}
-                            aria-invalid={Boolean(quantityError)}
-                            aria-describedby={quantityError ? quantityErrorId : undefined}
-                            className="h-7 text-right font-mono aria-[invalid=true]:border-destructive"
-                          />
-                          {quantityError ? (
-                            <p id={quantityErrorId} className="mt-1 text-[10px] text-destructive">{quantityError}</p>
-                          ) : (
-                            <p className={`mt-1 text-[10px] text-muted-foreground ${isTime ? '' : 'invisible'}`}>Formatas: HH:MM</p>
-                          )}
-                        </td>
-                        <td className="p-2">
-                          <Input
-                            value={item.unitPriceStr}
-                            onChange={(e) => updateItem(idx, 'unitPriceStr', e.target.value)}
-                            placeholder="0,00"
-                            aria-invalid={Boolean(priceError)}
-                            aria-describedby={priceError ? priceErrorId : undefined}
-                            className="h-7 text-right font-mono aria-[invalid=true]:border-destructive"
-                          />
-                          {priceError && <p id={priceErrorId} className="mt-1 text-[10px] text-destructive">{priceError}</p>}
-                        </td>
-                        <td className="p-2 text-right font-mono font-semibold">
-                          {calc ? formatMoneyEur(calc.totalCents) : '—'}
-                        </td>
-                        <td className="p-2 text-center">
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() => handleRemoveItem(idx)}
-                            className="text-muted-foreground hover:text-destructive h-6 w-6"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
-                        </td>
-                      </tr>
+                      <Fragment key={idx}>
+                        <tr className="hover:bg-muted/20">
+                          <td className="p-2 text-muted-foreground text-center">{idx + 1}</td>
+                          <td className="p-2">
+                            <Input
+                              value={item.description}
+                              onChange={(e) => updateItem(idx, 'description', e.target.value)}
+                              placeholder="Suteiktos paslaugos ar prekės pavadinimas"
+                              className="h-7"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <Input
+                              value={item.unit}
+                              onChange={(e) => updateItem(idx, 'unit', e.target.value)}
+                              placeholder="vnt."
+                              className="h-7"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <Input
+                              value={item.quantityStr}
+                              onChange={(e) => updateItem(idx, 'quantityStr', e.target.value)}
+                              placeholder={isTime ? '10:44' : '1'}
+                              aria-invalid={Boolean(quantityError)}
+                              aria-describedby={quantityError ? quantityErrorId : undefined}
+                              className="h-7 text-right font-mono aria-[invalid=true]:border-destructive"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <Input
+                              value={item.unitPriceStr}
+                              onChange={(e) => updateItem(idx, 'unitPriceStr', e.target.value)}
+                              placeholder="0,00"
+                              aria-invalid={Boolean(priceError)}
+                              aria-describedby={priceError ? priceErrorId : undefined}
+                              className="h-7 text-right font-mono aria-[invalid=true]:border-destructive"
+                            />
+                          </td>
+                          <td className="p-2 text-right font-mono font-semibold">
+                            {calc ? formatMoneyEur(calc.totalCents) : '—'}
+                          </td>
+                          <td className="p-2 text-center">
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              onClick={() => handleRemoveItem(idx)}
+                              className="text-muted-foreground hover:text-destructive h-6 w-6"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </td>
+                        </tr>
+                        {(quantityError || priceError || isTime) && (
+                          <tr className="bg-muted/20 text-[10px]">
+                            <td />
+                            <td colSpan={2} />
+                            <td className="px-2 pb-2 text-right">
+                              {quantityError ? (
+                                <p id={quantityErrorId} className="text-destructive">{quantityError}</p>
+                              ) : isTime ? (
+                                <p className="text-muted-foreground">Formatas: HH:MM</p>
+                              ) : null}
+                            </td>
+                            <td className="px-2 pb-2 text-right">
+                              {priceError && <p id={priceErrorId} className="text-destructive">{priceError}</p>}
+                            </td>
+                            <td colSpan={2} />
+                          </tr>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </tbody>

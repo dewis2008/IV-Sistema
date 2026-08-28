@@ -43,11 +43,13 @@ export function SettingsPage() {
   const [restorePassword, setRestorePassword] = useState('');
   const [isRestoring, setIsRestoring] = useState(false);
 
-  // Nauja serija
+  // Nauja / Redaguojama serija
+  const [editingSeriesId, setEditingSeriesId] = useState<string | null>(null);
   const [newSeriesCode, setNewSeriesCode] = useState('');
   const [newSeriesType, setNewSeriesType] = useState<'invoice' | 'credit_note'>('invoice');
   const [newSeriesStartNum, setNewSeriesStartNum] = useState('1');
   const [newSeriesDigits, setNewSeriesDigits] = useState('4');
+  const [newSeriesActive, setNewSeriesActive] = useState(true);
 
   useEffect(() => {
     getAppStorageInfo().then(setStorageInfo).catch(console.error);
@@ -123,7 +125,25 @@ export function SettingsPage() {
     }
   };
 
-  const handleAddSeries = async (e: React.FormEvent) => {
+  const handleEditClick = (s: any) => {
+    setEditingSeriesId(s.id);
+    setNewSeriesCode(s.series);
+    setNewSeriesType(s.docType);
+    setNewSeriesStartNum(s.nextNumber.toString());
+    setNewSeriesDigits(s.digitCount.toString());
+    setNewSeriesActive(s.isActive);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingSeriesId(null);
+    setNewSeriesCode('');
+    setNewSeriesType('invoice');
+    setNewSeriesStartNum('1');
+    setNewSeriesDigits('4');
+    setNewSeriesActive(true);
+  };
+
+  const handleSaveSeries = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeSeller) return;
     if (!newSeriesCode.trim()) {
@@ -133,20 +153,20 @@ export function SettingsPage() {
 
     try {
       await saveSeries({
-        id: null,
+        id: editingSeriesId,
         sellerProfileId: activeSeller.id,
         docType: newSeriesType,
         series: newSeriesCode.trim().toUpperCase(),
         nextNumber: parseInt(newSeriesStartNum, 10) || 1,
         digitCount: parseInt(newSeriesDigits, 10) || 4,
-        isActive: true,
+        isActive: newSeriesActive,
       });
 
-      toast.success('Išsaugota', `Serija ${newSeriesCode.toUpperCase()} sėkmingai sukurta`);
-      setNewSeriesCode('');
+      toast.success('Išsaugota', `Serija ${newSeriesCode.toUpperCase()} sėkmingai išsaugota`);
+      handleCancelEdit();
       refreshSeries();
     } catch (err: any) {
-      toast.error('Klaida', err?.message || 'Nepavyko sukurti serijos');
+      toast.error('Klaida', err?.message || 'Nepavyko išsaugoti serijos');
     }
   };
 
@@ -305,6 +325,7 @@ export function SettingsPage() {
                       <th className="p-2.5 text-center">Kitas numeris</th>
                       <th className="p-2.5 text-center">Formatas</th>
                       <th className="p-2.5 text-center">Būsena</th>
+                      <th className="p-2.5 text-right">Veiksmai</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y font-mono">
@@ -325,15 +346,20 @@ export function SettingsPage() {
                             <Badge variant="muted">Neaktyvi</Badge>
                           )}
                         </td>
+                        <td className="p-2.5 text-right">
+                          <Button variant="ghost" size="sm" onClick={() => handleEditClick(s)}>
+                            Redaguoti
+                          </Button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
 
-              {/* Naujos serijos pridėjimas */}
-              <form onSubmit={handleAddSeries} className="p-3 rounded-lg border bg-muted/20 space-y-3">
-                <div className="font-bold text-xs">Pridėti naują seriją</div>
+              {/* Naujos / Redaguojamos serijos forma */}
+              <form onSubmit={handleSaveSeries} className="p-3 rounded-lg border bg-muted/20 space-y-3">
+                <div className="font-bold text-xs">{editingSeriesId ? 'Redaguoti seriją' : 'Pridėti naują seriją'}</div>
                 <div className="grid grid-cols-4 gap-3">
                   <div className="space-y-1">
                     <label className="text-[11px] font-semibold">Tipas</label>
@@ -347,7 +373,7 @@ export function SettingsPage() {
                     </Select>
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold">Serijos kodas (pvz. SF, IV, KS)</label>
+                    <label className="text-[11px] font-semibold">Serijos kodas (pvz. SF, IV)</label>
                     <Input
                       value={newSeriesCode}
                       onChange={(e) => setNewSeriesCode(e.target.value.toUpperCase())}
@@ -357,7 +383,7 @@ export function SettingsPage() {
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] font-semibold">Pradinis numeris</label>
+                    <label className="text-[11px] font-semibold">Kitas numeris</label>
                     <Input
                       type="number"
                       value={newSeriesStartNum}
@@ -378,11 +404,23 @@ export function SettingsPage() {
                     />
                   </div>
                 </div>
+                {editingSeriesId && (
+                   <div className="flex items-center gap-2 mt-2 mb-2">
+                     <input type="checkbox" id="isActive" checked={newSeriesActive} onChange={(e) => setNewSeriesActive(e.target.checked)} />
+                     <label htmlFor="isActive" className="text-[11px] font-semibold">Aktyvi serija</label>
+                   </div>
+                )}
 
-                <Button type="submit" size="sm">
-                  <Plus className="h-3.5 w-3.5 mr-1" />
-                  Sukurti seriją
-                </Button>
+                <div className="flex gap-2">
+                  <Button type="submit" size="sm">
+                    {editingSeriesId ? 'Išsaugoti pakeitimus' : <><Plus className="h-3.5 w-3.5 mr-1" /> Sukurti seriją</>}
+                  </Button>
+                  {editingSeriesId && (
+                    <Button type="button" variant="ghost" size="sm" onClick={handleCancelEdit}>
+                      Atšaukti
+                    </Button>
+                  )}
+                </div>
               </form>
             </CardContent>
           </Card>

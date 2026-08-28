@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getDateRangeError } from './date';
+import { formatLocalDate, getDateRangeError } from './date';
+
+describe('formatLocalDate', () => {
+  it('keeps the locally selected calendar day', () => {
+    expect(formatLocalDate(new Date(2026, 7, 28))).toBe('2026-08-28');
+  });
+});
 
 describe('getDateRangeError', () => {
   it('rejects an end date before the start date', () => {

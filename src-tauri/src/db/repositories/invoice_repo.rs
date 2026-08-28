@@ -506,6 +506,25 @@ pub fn save_draft(conn: &mut Connection, req: &SaveDraftRequest) -> Result<Invoi
 
 pub fn delete_invoice(conn: &mut Connection, id: &str) -> Result<(), AppError> {
     let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    
+    let mut series_ids = Vec::new();
+    {
+        let mut stmt = tx.prepare(
+            "WITH RECURSIVE descendants(id, series_id) AS (
+                 SELECT id, series_id FROM invoices WHERE id = ?1
+                 UNION ALL
+                 SELECT i.id, i.series_id FROM invoices i JOIN descendants d ON i.original_invoice_id = d.id
+             )
+             SELECT DISTINCT series_id FROM descendants WHERE series_id IS NOT NULL",
+        )?;
+        let rows = stmt.query_map(params![id], |row| row.get::<_, String>(0))?;
+        for row in rows {
+            if let Ok(sid) = row {
+                series_ids.push(sid);
+            }
+        }
+    }
+
     tx.execute(
         "DELETE FROM payments
          WHERE invoice_id IN (
@@ -533,6 +552,24 @@ pub fn delete_invoice(conn: &mut Connection, id: &str) -> Result<(), AppError> {
     if deleted == 0 {
         return Err(AppError::NotFound("Sąskaita nerasta".into()));
     }
+
+    // Jeigu ištrynus sąskaitas, konkrečioje serijoje nebeliko nei vienos *išrašytos* sąskaitos,
+    // automatiškai atstatome serijos kitą numerį į 1 (patogu testavimui).
+    for sid in series_ids {
+        let count: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM invoices WHERE series_id = ?1 AND status = 'issued'", 
+            params![&sid], 
+            |row| row.get(0)
+        ).unwrap_or(0);
+        
+        if count == 0 {
+            let _ = tx.execute(
+                "UPDATE document_series SET next_number = 1 WHERE id = ?1",
+                params![&sid],
+            );
+        }
+    }
+
     tx.commit()?;
     Ok(())
 }

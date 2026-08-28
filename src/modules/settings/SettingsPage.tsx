@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { SellerModal } from '@/modules/sellers/SellerModal';
+import { formatMoneyEur } from '@/lib/money';
 
 export function SettingsPage() {
   const toast = useToast();
@@ -464,6 +465,30 @@ export function SettingsPage() {
                 <div>
                   <span className="text-muted-foreground">Telefonas:</span>{' '}
                   <span className="font-medium">{activeSeller.phone || '-'}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Valandinis įkainis:</span>{' '}
+                  <span className="font-medium">
+                    {activeSeller.defaultHourlyRateCents == null
+                      ? '-'
+                      : `${formatMoneyEur(activeSeller.defaultHourlyRateCents)}/val.`}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Draustas kitur:</span>{' '}
+                  <span className="font-medium">{activeSeller.isHealthInsured ? 'Taip' : 'Ne'}</span>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Pajamų principas:</span>{' '}
+                  <span className="font-medium">
+                    {activeSeller.incomeRecognition === 'accrual' ? 'Kaupimo' : 'Pinigų'}
+                  </span>
+                </div>
+                <div className="col-span-2 rounded-md border border-border p-3">
+                  <p className="text-xs font-semibold">Individualios veiklos mokesčių nustatymai</p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Nedraustų mėnesių: {activeSeller.taxProfile.minimumPsdMonths}; papildomas pensijų kaupimas: {activeSeller.taxProfile.pensionAccumulation3Percent ? 'taip' : 'ne'}; VSD pirmųjų metų lengvata: {activeSeller.taxProfile.vsdExempt ? 'taip' : 'ne'}.
+                  </p>
                 </div>
               </CardContent>
             </Card>

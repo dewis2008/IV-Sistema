@@ -20,7 +20,6 @@ function AppContent() {
     >
       {currentTab === 'dashboard' && (
         <DashboardPage
-          onNewInvoice={() => setIsNewInvoiceOpen(true)}
           onNavigate={setCurrentTab}
         />
       )}

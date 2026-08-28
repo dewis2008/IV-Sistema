@@ -57,6 +57,7 @@ export function AppLayout({
     const handleKeyDown = (e: KeyboardEvent) => {
       const isCmdOrCtrl = e.metaKey || e.ctrlKey;
       if (isCmdOrCtrl && e.key.toLowerCase() === 'n') {
+        if (!activeSeller) return;
         e.preventDefault();
         onNewInvoice();
       } else if (isCmdOrCtrl && e.key === '1') {
@@ -82,7 +83,7 @@ export function AppLayout({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onNavigate, onNewInvoice]);
+  }, [activeSeller, onNavigate, onNewInvoice]);
 
   const navItems = [
     { id: 'dashboard' as NavTab, label: 'Suvestinė', icon: LayoutDashboard },
@@ -106,7 +107,7 @@ export function AppLayout({
               <div className="text-xs font-bold leading-tight">IV Sistema</div>
               <div className="text-[10px] text-muted-foreground flex items-center gap-1 font-medium">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
-                Offline macOS
+                Vietinė macOS programa
               </div>
             </div>
           </div>
@@ -114,6 +115,7 @@ export function AppLayout({
           {/* Greitas naujos sąskaitos mygtukas */}
           <Button
             onClick={onNewInvoice}
+            disabled={!activeSeller}
             className="w-full justify-start gap-2 shadow-xs font-semibold"
             size="sm"
           >
@@ -167,7 +169,7 @@ export function AppLayout({
           <div className="px-1 text-[10px] text-muted-foreground flex items-center justify-between">
             <span className="flex items-center gap-1">
               <ShieldCheck className="h-3 w-3 text-emerald-600" />
-              Šifruota SQLite
+              Šifruotos kopijos
             </span>
             <span>v1.0.0</span>
           </div>

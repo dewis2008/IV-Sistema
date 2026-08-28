@@ -35,8 +35,12 @@ export function ReportsPage() {
 
   const loadReports = async () => {
     if (dateRangeError) return;
+    if (!activeSeller) {
+      setSummary(null);
+      return;
+    }
     try {
-      const data = await getReportSummary(activeSeller?.id || null, dateFrom, dateTo);
+      const data = await getReportSummary(activeSeller.id, dateFrom, dateTo);
       setSummary(data);
     } catch (err: any) {
       toast.error('Klaida', err?.message || 'Nepavyko sugeneruoti ataskaitos');
@@ -91,14 +95,25 @@ export function ReportsPage() {
     setDateTo(range.dateTo);
   };
 
+  if (!activeSeller) {
+    return (
+      <div className="max-w-xl pt-12">
+        <h1 className="text-xl font-semibold tracking-tight">Ataskaitoms reikia pardavėjo profilio</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Pridėkite pardavėją, kad programa galėtų apskaičiuoti pajamas, mokesčius ir gautinas sumas.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Antraštė ir laikotarpio parinkiklis */}
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h1 className="text-lg font-bold tracking-tight">Finansinės Ataskaitos</h1>
+          <h1 className="text-lg font-bold tracking-tight">Ataskaitos</h1>
           <p className="text-xs text-muted-foreground">
-            Pajamų dinamika, 2026 m. IV mokesčių apskaita ir gautinų sumų senėjimo analizė
+            Pajamų dinamika, mokesčiai ir gautinos sumos
           </p>
         </div>
 
@@ -135,7 +150,7 @@ export function ReportsPage() {
       {/* Grafikas: Mėnesinė apyvarta ir pinigų srautai */}
       <Card>
         <CardHeader className="p-4 pb-2 border-b">
-          <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+          <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
             <BarChart3 className="h-4 w-4 text-primary" />
             Mėnesinė apyvarta ir gautos įplaukos (EUR)
           </CardTitle>
@@ -176,7 +191,7 @@ export function ReportsPage() {
         <Card>
           <CardHeader className="p-4 pb-2 border-b flex flex-row items-center justify-between">
             <div>
-              <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-2">
+              <CardTitle className="text-sm font-semibold text-foreground flex items-center gap-2">
                 <Calculator className="h-4 w-4 text-primary" />
                 Mokesčių ir pajamų į rankas ataskaita ({currentTaxYear} m.)
               </CardTitle>
@@ -201,6 +216,11 @@ export function ReportsPage() {
               </div>
             ) : taxYearTaxes && (
               <>
+                {taxYearTaxes.grossRevenueCents === 0 && taxYearTaxes.psdCents > 0 && (
+                  <div className="border-b bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-300">
+                    Prognozėje įtraukta minimali PSD įmoka už {taxProfile?.minimumPsdMonths ?? (activeSeller.isHealthInsured ? 0 : 12)} mėn. Ją pakeiskite pardavėjo profilyje, jei esate draustas kitu pagrindu.
+                  </div>
+                )}
                 {taxYearTaxes.taxableProfitCents > 42_500_00 && (
                   <div className="bg-muted/10 p-3 border-b flex flex-wrap items-center gap-2 text-xs">
                     <label htmlFor="report-other-progressive-income" className="font-semibold text-muted-foreground">

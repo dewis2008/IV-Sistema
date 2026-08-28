@@ -11,10 +11,6 @@ import {
   TrendingUp,
   Clock,
   AlertCircle,
-  Plus,
-  FileText,
-  Users,
-  Shield,
   ArrowUpRight,
   Calculator,
   Wallet,
@@ -25,11 +21,10 @@ import { InvoiceDetailModal } from '@/modules/invoices/InvoiceDetailModal';
 import { InvoiceEditorModal } from '@/modules/invoices/InvoiceEditorModal';
 
 interface DashboardPageProps {
-  onNewInvoice: () => void;
   onNavigate: (tab: any) => void;
 }
 
-export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) {
+export function DashboardPage({ onNavigate }: DashboardPageProps) {
   const toast = useToast();
   const { activeSeller, refreshSellers } = useSeller();
 
@@ -42,8 +37,12 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
   const [otherProgressiveIncomeCents, setOtherProgressiveIncomeCents] = useState<number | undefined>();
 
   const loadDashboard = async () => {
+    if (!activeSeller) {
+      setSummary(null);
+      return;
+    }
     try {
-      const data = await getDashboardSummary(activeSeller?.id || null);
+      const data = await getDashboardSummary(activeSeller.id);
       setSummary(data);
     } catch (err: any) {
       toast.error('Klaida', err?.message || 'Nepavyko užkrauti suvestinės');
@@ -101,22 +100,31 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
     ? 'Kaupimo principas pagal paslaugos datą'
     : 'Pinigų principas pagal mokėjimo datą';
 
+  if (!activeSeller) {
+    return (
+      <div className="max-w-xl pt-12">
+        <h1 className="text-xl font-semibold tracking-tight">Pridėkite pardavėjo profilį</h1>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Įveskite savo rekvizitus, kad galėtumėte išrašyti sąskaitas ir matyti suvestinę.
+        </p>
+        <Card className="mt-6">
+          <CardContent className="p-5 text-sm text-muted-foreground">
+            Viršutinėje juostoje spustelėkite „Pridėti pardavėją“. Vėliau čia matysite pajamas, mokesčius ir neapmokėtas sąskaitas.
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5">
       {/* Pasveikinimas ir greiti veiksmai */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-bold tracking-tight">Finansinė Suvestinė</h1>
+          <h1 className="text-lg font-bold tracking-tight">Suvestinė</h1>
           <p className="text-xs text-muted-foreground">
-            {activeSeller ? `${activeSeller.name} individualios veiklos apžvalga` : 'Pasirinkite arba sukurkite pardavėjo profilį'}
+            {activeSeller.name} individualios veiklos apžvalga
           </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button size="sm" onClick={onNewInvoice}>
-            <Plus className="h-3.5 w-3.5 mr-1.5" />
-            Nauja sąskaita
-          </Button>
         </div>
       </div>
 
@@ -312,7 +320,7 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
               <tbody className="divide-y font-mono">
                 <tr className="hover:bg-muted/20">
                   <td className="p-2.5 font-sans font-medium text-foreground">
-                    Metinės pajamos (Gross apyvarta)
+                    Metinės pajamos
                   </td>
                   <td className="p-2.5 text-center text-muted-foreground font-sans">
                     {incomeRecognitionLabel}
@@ -407,7 +415,7 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
                 <tr className="bg-emerald-500/10 dark:bg-emerald-950/20 text-emerald-700 dark:text-emerald-300 font-bold text-sm">
                   <td className="p-3 font-sans flex items-center gap-2">
                     <Wallet className="h-4 w-4" />
-                    LIEKA Į RANKAS (Grynosios pajamos)
+                    Lieka į rankas
                   </td>
                   <td className="p-3 text-center font-sans text-xs">
                     Pajamos - Mokesčiai
@@ -428,9 +436,9 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
       </Card>
 
       {/* Paskutinių sąskaitų sąrašas ir greitos nuorodos */}
-      <div className="grid grid-cols-3 gap-4">
+      <div>
         {/* Paskutinės sąskaitos */}
-        <Card className="col-span-2">
+        <Card>
           <CardHeader className="p-3.5 flex flex-row items-center justify-between border-b">
             <div>
               <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
@@ -511,63 +519,6 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
           </CardContent>
         </Card>
 
-        {/* Greiti veiksmai ir statusas */}
-        <div className="space-y-3.5">
-          <Card>
-            <CardHeader className="p-3.5 pb-2">
-              <CardTitle className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Greiti veiksmai
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="p-3.5 pt-0 space-y-2">
-              <Button
-                variant="outline"
-                className="w-full justify-start text-xs h-8"
-                onClick={onNewInvoice}
-              >
-                <Plus className="h-3.5 w-3.5 mr-2 text-primary" />
-                Išrašyti naują sąskaitą
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full justify-start text-xs h-8"
-                onClick={() => onNavigate('clients')}
-              >
-                <Users className="h-3.5 w-3.5 mr-2 text-primary" />
-                Valdyti klientus
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full justify-start text-xs h-8"
-                onClick={() => onNavigate('reports')}
-              >
-                <FileText className="h-3.5 w-3.5 mr-2 text-primary" />
-                Mokesčių ir pajamų ataskaitos
-              </Button>
-              <Button
-                variant="outline"
-                className="w-full justify-start text-xs h-8"
-                onClick={() => onNavigate('settings')}
-              >
-                <Shield className="h-3.5 w-3.5 mr-2 text-emerald-600" />
-                Atsarginė kopija (.ivbackup)
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card className="bg-muted/20 border-dashed">
-            <CardContent className="p-3.5 space-y-1.5 text-xs text-muted-foreground">
-              <div className="font-semibold text-foreground flex items-center gap-1.5">
-                <Shield className="h-3.5 w-3.5 text-emerald-600" />
-                Saugi lokali apskaita
-              </div>
-              <p className="text-[11px] leading-relaxed">
-                Visi duomenys saugomi tik jūsų macOS kompiuteryje SQLite duomenų bazėje. Nėra
-                tinklo užklausų ar trečiųjų šalių serverių.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
       </div>
 
       {/* Detalių modalas */}

@@ -24,6 +24,7 @@ import { useToast } from '@/components/ui/toast';
 import { save } from '@tauri-apps/plugin-dialog';
 import { InvoiceEditorModal } from './InvoiceEditorModal';
 import { InvoiceDetailModal } from './InvoiceDetailModal';
+import { Modal } from '@/components/ui/modal';
 
 export function InvoicesPage() {
   const toast = useToast();
@@ -48,6 +49,10 @@ export function InvoicesPage() {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState<InvoiceDetail | null>(null);
+  const [draftToDelete, setDraftToDelete] = useState<Invoice | null>(null);
+  const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
+  const [deleteConfirmation, setDeleteConfirmation] = useState('');
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const loadInvoices = useCallback(async () => {
     try {
@@ -99,16 +104,26 @@ export function InvoicesPage() {
     }
   };
 
-  const handleDeleteDraft = async (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!window.confirm('Ar tikrai norite ištrinti šį juodraštį?')) return;
+  const closeDeleteModal = () => {
+    if (isDeleting) return;
+    setDraftToDelete(null);
+    setDeleteStep(1);
+    setDeleteConfirmation('');
+  };
 
+  const handleDeleteDraft = async () => {
+    if (!draftToDelete || deleteConfirmation.trim().toLocaleLowerCase('lt-LT') !== 'patvirtinu') return;
     try {
-      await deleteDraft(id);
+      setIsDeleting(true);
+      await deleteDraft(draftToDelete.id);
       toast.success('Ištrinta', 'Sąskaitos juodraštis sėkmingai ištrintas');
+      closeDeleteModal();
       loadInvoices();
     } catch (err: any) {
       toast.error('Klaida', err?.message || 'Nepavyko ištrinti juodraščio');
+    }
+    finally {
+      setIsDeleting(false);
     }
   };
 
@@ -282,7 +297,12 @@ export function InvoicesPage() {
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    onClick={(e) => handleDeleteDraft(inv.id, e)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDraftToDelete(inv);
+                      setDeleteStep(1);
+                      setDeleteConfirmation('');
+                    }}
                     className="text-muted-foreground hover:text-destructive"
                     title="Ištrinti juodraštį"
                   >
@@ -481,6 +501,63 @@ export function InvoicesPage() {
           }}
         />
       )}
+
+      <Modal
+        isOpen={!!draftToDelete}
+        onClose={closeDeleteModal}
+        title={deleteStep === 1 ? 'Ištrinti juodraštį?' : 'Galutinis patvirtinimas'}
+        description={
+          deleteStep === 1
+            ? `Juodraštis ${draftToDelete?.fullNumber || 'be numerio'} bus negrįžtamai pašalintas.`
+            : 'Įveskite „Patvirtinu“, kad ištrintumėte juodraštį.'
+        }
+        maxWidth="sm"
+      >
+        {deleteStep === 1 ? (
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Ar tikrai norite tęsti? Ištrintų juodraščių atkurti negalima.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" size="sm" onClick={closeDeleteModal}>
+                Ne, palikti
+              </Button>
+              <Button variant="destructive" size="sm" onClick={() => setDeleteStep(2)}>
+                Taip, tęsti
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void handleDeleteDraft();
+            }}
+          >
+            <Input
+              value={deleteConfirmation}
+              onChange={(event) => setDeleteConfirmation(event.target.value)}
+              placeholder="Patvirtinu"
+              autoFocus
+              disabled={isDeleting}
+            />
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={closeDeleteModal} disabled={isDeleting}>
+                Atšaukti
+              </Button>
+              <Button
+                type="submit"
+                variant="destructive"
+                size="sm"
+                disabled={deleteConfirmation.trim().toLocaleLowerCase('lt-LT') !== 'patvirtinu' || isDeleting}
+              >
+                {isDeleting ? 'Trinama...' : 'Ištrinti negrįžtamai'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

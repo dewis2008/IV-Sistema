@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { CalendarDays } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {}
@@ -20,4 +21,28 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
 );
 Input.displayName = 'Input';
 
-export { Input };
+export interface DateInputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'type'> {}
+
+const DateInput = React.forwardRef<HTMLInputElement, DateInputProps>(
+  ({ className, value, ...props }, ref) => {
+    const displayValue = typeof value === 'string' ? value.replaceAll('-', '/') : '';
+
+    return (
+      <div className={cn('relative focus-within:rounded-md focus-within:ring-1 focus-within:ring-ring', className)}>
+        <Input
+          type="text"
+          value={displayValue}
+          readOnly
+          tabIndex={-1}
+          aria-hidden="true"
+          className="h-full w-full pointer-events-none pr-8"
+        />
+        <CalendarDays aria-hidden="true" className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+        <input ref={ref} type="date" value={value} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" {...props} />
+      </div>
+    );
+  }
+);
+DateInput.displayName = 'DateInput';
+
+export { DateInput, Input };

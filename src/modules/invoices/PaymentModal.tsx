@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { DateInput, Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { InvoiceDetail } from '@/bindings/api';
@@ -126,8 +126,7 @@ export function PaymentModal({
 
           <div className="space-y-1">
             <label className="text-xs font-semibold">Mokėjimo data *</label>
-            <Input
-              type="date"
+            <DateInput
               value={paymentDate}
               onChange={(e) => setPaymentDate(e.target.value)}
               required

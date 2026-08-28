@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { DateInput, Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { InvoiceDetail, InvoiceItemInput } from '@/bindings/api';
 import { createCreditNote } from '@/lib/ipc';
@@ -212,8 +212,7 @@ export function CreditNoteModal({
 
           <div className="space-y-1">
             <label className="text-xs font-semibold">Išrašymo data *</label>
-            <Input
-              type="date"
+            <DateInput
               value={issueDate}
               onChange={(e) => setIssueDate(e.target.value)}
               required

@@ -1,7 +1,7 @@
 import { Fragment, useState, useEffect } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { DateInput, Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Plus, Trash2, CheckCircle, Calculator } from 'lucide-react';
@@ -297,8 +297,7 @@ export function InvoiceEditorModal({
 
             <div className="space-y-1">
               <label className="text-xs font-semibold">Išrašymo data *</label>
-              <Input
-                type="date"
+              <DateInput
                 value={issueDate}
                 onChange={(e) => {
                   setIssueDate(e.target.value);
@@ -311,8 +310,7 @@ export function InvoiceEditorModal({
 
             <div className="space-y-1">
               <label className="text-xs font-semibold">Suteikimo data *</label>
-              <Input
-                type="date"
+              <DateInput
                 value={serviceDate}
                 onChange={(e) => setServiceDate(e.target.value)}
                 required
@@ -321,8 +319,7 @@ export function InvoiceEditorModal({
 
             <div className="space-y-1">
               <label className="text-xs font-semibold">Apmokėjimo terminas *</label>
-              <Input
-                type="date"
+              <DateInput
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 required

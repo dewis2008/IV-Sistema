@@ -14,7 +14,7 @@ import { getReportSummary } from '@/lib/ipc';
 import { useSeller } from '@/app/providers';
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { DateInput, Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { formatMoneyEur } from '@/lib/money';
 import { calculateIvTaxes, getSupportedTaxYears, isTaxYearSupported } from '@/lib/taxes';
@@ -112,8 +112,7 @@ export function ReportsPage() {
           <div className="h-4 w-px bg-border mx-1" />
           <div className="flex items-center gap-1.5">
             <span className="text-muted-foreground">Nuo:</span>
-            <Input
-              type="date"
+            <DateInput
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               max={dateTo || undefined}
@@ -121,8 +120,7 @@ export function ReportsPage() {
               className="h-7 w-32 text-[11px]"
             />
             <span className="text-muted-foreground">Iki:</span>
-            <Input
-              type="date"
+            <DateInput
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
               min={dateFrom || undefined}

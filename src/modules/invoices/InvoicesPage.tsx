@@ -5,7 +5,7 @@ import { getDashboardSummary, getInvoices, getInvoiceDetail, deleteInvoice, expo
 import { useSeller } from '@/app/providers';
 import { DataTable, SortableHeader } from '@/components/data-table/DataTable';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { DateInput, Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -374,7 +374,7 @@ export function InvoicesPage() {
       </div>
 
       {/* Filtrų juosta */}
-      <div className="grid min-w-0 grid-cols-1 gap-2.5 bg-card p-3 rounded-lg border text-xs sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid min-w-0 grid-cols-1 gap-2.5 bg-card p-3 rounded-lg border text-xs sm:grid-cols-2 xl:grid-cols-6">
         <div className="relative min-w-0 sm:col-span-2 xl:col-span-1">
           <Search className="absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted-foreground" />
           <Input
@@ -435,9 +435,8 @@ export function InvoicesPage() {
           </Select>
         </div>
 
-        <div className="grid min-w-0 grid-cols-2 gap-1.5">
-          <Input
-            type="date"
+        <div className="grid min-w-0 grid-cols-2 gap-1.5 xl:col-span-2">
+          <DateInput
             value={dateFrom}
             onChange={(e) => {
               setDateFrom(e.target.value);
@@ -448,8 +447,7 @@ export function InvoicesPage() {
             aria-label="Data nuo"
             className="h-8 min-w-0 text-[11px]"
           />
-          <Input
-            type="date"
+          <DateInput
             value={dateTo}
             onChange={(e) => {
               setDateTo(e.target.value);

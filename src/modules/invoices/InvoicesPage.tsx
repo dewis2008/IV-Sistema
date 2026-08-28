@@ -26,6 +26,9 @@ import { InvoiceEditorModal } from './InvoiceEditorModal';
 import { InvoiceDetailModal } from './InvoiceDetailModal';
 import { Modal } from '@/components/ui/modal';
 
+const toInvoiceFilterDate = (value: string) =>
+  /^\d{4}\/\d{2}\/\d{2}$/.test(value) ? value.replaceAll('/', '-') : null;
+
 export function InvoicesPage() {
   const toast = useToast();
   const { activeSeller } = useSeller();
@@ -63,8 +66,8 @@ export function InvoicesPage() {
         status: statusFilter !== 'all' ? statusFilter : null,
         paymentStatus: paymentStatusFilter !== 'all' ? paymentStatusFilter : null,
         kind: kindFilter !== 'all' ? kindFilter : null,
-        dateFrom: dateFrom || null,
-        dateTo: dateTo || null,
+        dateFrom: toInvoiceFilterDate(dateFrom),
+        dateTo: toInvoiceFilterDate(dateTo),
         search: search.trim() || null,
         sortBy: 'issue_date',
         sortDirection: 'desc',
@@ -141,8 +144,8 @@ export function InvoicesPage() {
             status: statusFilter !== 'all' ? statusFilter : null,
             paymentStatus: paymentStatusFilter !== 'all' ? paymentStatusFilter : null,
             kind: kindFilter !== 'all' ? kindFilter : null,
-            dateFrom: dateFrom || null,
-            dateTo: dateTo || null,
+            dateFrom: toInvoiceFilterDate(dateFrom),
+            dateTo: toInvoiceFilterDate(dateTo),
             search: search.trim() || null,
             sortBy: 'issue_date',
             sortDirection: 'desc',
@@ -428,23 +431,27 @@ export function InvoicesPage() {
 
         <div className="grid min-w-0 grid-cols-2 gap-1.5">
           <Input
-            type="date"
+            type="text"
             value={dateFrom}
             onChange={(e) => {
-              setDateFrom(e.target.value);
+              setDateFrom(e.target.value.replaceAll('-', '/'));
               setPage(1);
             }}
-            placeholder="Nuo"
+            inputMode="numeric"
+            pattern="[0-9]{4}/[0-9]{2}/[0-9]{2}"
+            placeholder="YYYY/MM/DD"
             className="h-8 min-w-0 text-[11px]"
           />
           <Input
-            type="date"
+            type="text"
             value={dateTo}
             onChange={(e) => {
-              setDateTo(e.target.value);
+              setDateTo(e.target.value.replaceAll('-', '/'));
               setPage(1);
             }}
-            placeholder="Iki"
+            inputMode="numeric"
+            pattern="[0-9]{4}/[0-9]{2}/[0-9]{2}"
+            placeholder="YYYY/MM/DD"
             className="h-8 min-w-0 text-[11px]"
           />
         </div>

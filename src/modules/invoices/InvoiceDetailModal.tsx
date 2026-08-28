@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Textarea } from '@/components/ui/textarea';
 import { InvoiceDetail, Payment } from '@/bindings/api';
-import { formatMoneyEur, formatQuantity } from '@/lib/money';
+import { formatMoneyEur, formatQuantity, formatTimeQuantity } from '@/lib/money';
 import { reversePayment } from '@/lib/ipc';
 import { useToast } from '@/components/ui/toast';
 import {
@@ -12,7 +13,6 @@ import {
   Copy,
   RotateCcw,
   Eye,
-  ShieldCheck,
   Building,
   User,
   Plus,
@@ -29,6 +29,11 @@ interface InvoiceDetailModalProps {
   onDuplicateToDraft: (detail: InvoiceDetail) => void;
 }
 
+const isTimeUnit = (unit: string) => {
+  const normalized = unit.trim().toLowerCase();
+  return normalized.startsWith('val') || normalized === 'h' || normalized === 'h.';
+};
+
 export function InvoiceDetailModal({
   isOpen,
   invoiceDetail,
@@ -41,6 +46,8 @@ export function InvoiceDetailModal({
   const [isPaymentOpen, setIsPaymentOpen] = useState(false);
   const [isCreditOpen, setIsCreditOpen] = useState(false);
   const [reversingPaymentId, setReversingPaymentId] = useState<string | null>(null);
+  const [paymentToReverse, setPaymentToReverse] = useState<Payment | null>(null);
+  const [reversalReason, setReversalReason] = useState('');
 
   const inv = invoiceDetail.invoice;
   const isIssued = inv.status === 'issued';
@@ -53,14 +60,18 @@ export function InvoiceDetailModal({
   const effectiveTotal = inv.totalCents - creditedCents;
   const remainingCents = Math.max(0, effectiveTotal - inv.paidCents);
 
-  const handleReversePayment = async (p: Payment) => {
-    const reason = window.prompt('Nurodykite mokėjimo atšaukimo (reverso) priežastį:');
-    if (!reason || !reason.trim()) return;
+  const handleReversePayment = async () => {
+    if (!paymentToReverse || !reversalReason.trim()) return;
+
+    const p = paymentToReverse;
+    const reason = reversalReason.trim();
 
     try {
       setReversingPaymentId(p.id);
-      await reversePayment({ paymentId: p.id, reason: reason.trim() });
+      await reversePayment({ paymentId: p.id, reason });
       toast.success('Mokėjimas atšauktas', `Atliktas reversas sumai: -${formatMoneyEur(p.amountCents)}`);
+      setPaymentToReverse(null);
+      setReversalReason('');
       onRefresh();
     } catch (err: any) {
       toast.error('Klaida', err?.message || 'Nepavyko atšaukti mokėjimo');
@@ -93,7 +104,7 @@ export function InvoiceDetailModal({
   return (
     <>
       <Modal
-        isOpen={isOpen && !isPdfOpen && !isPaymentOpen && !isCreditOpen}
+        isOpen={isOpen && !isPdfOpen && !isPaymentOpen && !isCreditOpen && !paymentToReverse}
         onClose={onClose}
         title={inv.fullNumber || (isCreditNote ? 'Kreditinė sąskaita' : 'Sąskaitos juodraštis')}
         maxWidth="4xl"
@@ -103,9 +114,6 @@ export function InvoiceDetailModal({
           <div className="flex items-center justify-between bg-card p-3 rounded-lg border">
             <div className="flex items-center gap-2.5">
               {getStatusBadge()}
-              <span className="text-xs text-muted-foreground font-mono">
-                ID: {inv.id.substring(0, 8)}...
-              </span>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -217,7 +225,9 @@ export function InvoiceDetailModal({
                       <td className="p-2 text-muted-foreground">{it.position}</td>
                       <td className="p-2 font-medium">{it.description}</td>
                       <td className="p-2 text-muted-foreground">{it.unit}</td>
-                      <td className="p-2 text-right font-mono">{formatQuantity(it.quantityMicros)}</td>
+                      <td className="p-2 text-right font-mono">
+                        {isTimeUnit(it.unit) ? formatTimeQuantity(it.quantityMicros) : formatQuantity(it.quantityMicros)}
+                      </td>
                       <td className="p-2 text-right font-mono">{formatMoneyEur(it.unitPriceCents)}</td>
                       <td className="p-2 text-right font-mono font-semibold">{formatMoneyEur(it.totalCents)}</td>
                     </tr>
@@ -234,13 +244,6 @@ export function InvoiceDetailModal({
                 <div className="p-2.5 rounded-lg border bg-muted/20">
                   <div className="font-semibold text-muted-foreground">Pastabos:</div>
                   <div className="mt-0.5">{inv.notes}</div>
-                </div>
-              )}
-
-              {isIssued && inv.canonicalHash && (
-                <div className="p-2 rounded border bg-muted/30 font-mono text-[10px] text-muted-foreground flex items-center gap-1.5 truncate">
-                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
-                  Kanoninė maiša: {inv.canonicalHash.substring(0, 32)}...
                 </div>
               )}
             </div>
@@ -340,7 +343,10 @@ export function InvoiceDetailModal({
                                 <Button
                                   variant="ghost"
                                   size="sm"
-                                  onClick={() => handleReversePayment(p)}
+                                  onClick={() => {
+                                    setPaymentToReverse(p);
+                                    setReversalReason('');
+                                  }}
                                   disabled={reversingPaymentId === p.id}
                                   className="h-6 text-[10px] text-muted-foreground hover:text-destructive"
                                 >
@@ -383,6 +389,62 @@ export function InvoiceDetailModal({
             Uždaryti
           </Button>
         </div>
+      </Modal>
+
+      <Modal
+        isOpen={isOpen && !!paymentToReverse}
+        onClose={() => {
+          setPaymentToReverse(null);
+          setReversalReason('');
+        }}
+        title="Atšaukti mokėjimą"
+        description="Įrašykite mokėjimo reverso priežastį."
+        maxWidth="sm"
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleReversePayment();
+          }}
+          className="space-y-3"
+        >
+          <div className="space-y-1.5">
+            <label htmlFor="payment-reversal-reason" className="text-xs font-semibold">
+              Priežastis <span className="text-destructive">*</span>
+            </label>
+            <Textarea
+              id="payment-reversal-reason"
+              value={reversalReason}
+              onChange={(event) => setReversalReason(event.target.value)}
+              placeholder="Pvz., klaidingas pavedimas"
+              autoFocus
+              required
+              disabled={!!reversingPaymentId}
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2 border-t border-border">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setPaymentToReverse(null);
+                setReversalReason('');
+              }}
+              disabled={!!reversingPaymentId}
+            >
+              Atšaukti
+            </Button>
+            <Button
+              type="submit"
+              variant="destructive"
+              size="sm"
+              disabled={!reversalReason.trim() || !!reversingPaymentId}
+            >
+              {reversingPaymentId ? 'Atšaukiama...' : 'Patvirtinti reversą'}
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       {/* PDF peržiūra */}

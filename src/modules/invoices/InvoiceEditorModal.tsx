@@ -413,8 +413,11 @@ export function InvoiceEditorModal({
                             aria-describedby={quantityError ? quantityErrorId : undefined}
                             className="h-7 text-right font-mono aria-[invalid=true]:border-destructive"
                           />
-                          {quantityError && <p id={quantityErrorId} className="mt-1 text-[10px] text-destructive">{quantityError}</p>}
-                          {isTime && !quantityError && <p className="mt-1 text-[10px] text-muted-foreground">Formatas: HH:MM</p>}
+                          {quantityError ? (
+                            <p id={quantityErrorId} className="mt-1 text-[10px] text-destructive">{quantityError}</p>
+                          ) : (
+                            <p className={`mt-1 text-[10px] text-muted-foreground ${isTime ? '' : 'invisible'}`}>Formatas: HH:MM</p>
+                          )}
                         </td>
                         <td className="p-2">
                           <Input

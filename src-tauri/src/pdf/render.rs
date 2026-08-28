@@ -8,6 +8,17 @@ use genpdf::{Alignment, Document, Element as _, Margins, SimplePageDecorator};
 use sha2::{Digest, Sha256};
 use std::io::Cursor;
 
+fn format_item_quantity(unit: &str, quantity_micros: i64) -> String {
+    let normalized = unit.trim().to_lowercase();
+    if normalized.starts_with("val") || normalized == "h" || normalized == "h." {
+        let total_minutes = (quantity_micros.abs() * 60 + 500_000) / 1_000_000;
+        let prefix = if quantity_micros < 0 { "-" } else { "" };
+        format!("{}{}:{:02}", prefix, total_minutes / 60, total_minutes % 60)
+    } else {
+        format_quantity(quantity_micros)
+    }
+}
+
 pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), AppError> {
     let font_family = load_bundled_font_family()
         .map_err(|e| AppError::Pdf(format!("Nepavyko užkrauti šriftų: {}", e)))?;
@@ -227,7 +238,7 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
         );
         item_row.push_element(
             Paragraph::new(StyledString::new(
-                format_quantity(item.quantity_micros),
+                format_item_quantity(&item.unit, item.quantity_micros),
                 Style::new().with_font_size(8),
             ))
             .padded(cell_padding),
@@ -310,4 +321,15 @@ pub fn render_invoice_pdf(detail: &InvoiceDetail) -> Result<(Vec<u8>, String), A
     let sha256_hex = hex::encode(hasher.finalize());
 
     Ok((pdf_bytes, sha256_hex))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::format_item_quantity;
+
+    #[test]
+    fn formats_hourly_items_as_time() {
+        assert_eq!(format_item_quantity("val.", 1_500_000), "1:30");
+        assert_eq!(format_item_quantity("vnt.", 1_500_000), "1.5");
+    }
 }

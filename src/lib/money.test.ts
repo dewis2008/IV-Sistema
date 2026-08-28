@@ -82,6 +82,7 @@ describe('Money arithmetic matching IV domain', () => {
     expect(duration).toBe(10_733_333);
     expect(calculateLine(duration, 2000).totalCents).toBe(21467);
     expect(formatTimeQuantity(duration)).toBe('10:44');
+    expect(formatTimeQuantity(1_500_000)).toBe('1:30');
     expect(formatTimeQuantity(parseTimeQuantityMicros('12:00'))).toBe('12:00');
   });
 

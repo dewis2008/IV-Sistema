@@ -178,12 +178,12 @@ export function InvoicesPage() {
       {
         accessorKey: 'totalCents',
         header: ({ column }) => (
-          <div className="text-right">
+          <div className="flex justify-center">
             <SortableHeader title="Suma" column={column} />
           </div>
         ),
         cell: ({ row }) => (
-          <div className="text-right font-mono font-bold">
+          <div className="text-center font-mono font-bold">
             {formatMoneyEur(row.original.totalCents)}
           </div>
         ),

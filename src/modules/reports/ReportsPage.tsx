@@ -180,7 +180,7 @@ export function ReportsPage() {
               </CardDescription>
             </div>
             {taxYearTaxes && (
-              <Badge variant="outline" className="font-mono text-xs">
+              <Badge variant="outline" className="shrink-0 whitespace-nowrap text-center font-mono text-xs">
                 {taxYearTaxes.formatted.effectiveTaxRate}
               </Badge>
             )}

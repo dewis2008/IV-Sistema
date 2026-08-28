@@ -147,7 +147,7 @@ export function DashboardPage({ onNewInvoice, onNavigate }: DashboardPageProps) 
               <Wallet className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
               Lieka į rankas (Neto)
             </CardTitle>
-            <Badge variant="success" className="text-[10px] px-1.5 py-0">
+            <Badge variant="success" className="text-center text-[10px] px-1.5 py-0">
               {taxBreakdown ? `${taxBreakdown.effectiveTaxRatePercent}% mokesčių` : 'N/A'}
             </Badge>
           </CardHeader>

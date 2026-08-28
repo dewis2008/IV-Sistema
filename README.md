@@ -6,7 +6,7 @@ The application has no cloud backend or HTTP API. The UI communicates with the l
 
 ## Features
 
-- Create, edit, issue, and delete draft invoices.
+- Create, edit, issue, and delete invoices.
 - Manage seller profiles, clients, document series, and payment terms.
 - Record and reverse payments; view invoice payment history.
 - Create credit notes linked to issued invoices.
@@ -19,7 +19,7 @@ The application has no cloud backend or HTTP API. The UI communicates with the l
 ## Data integrity and security
 
 - Amounts are handled as integer cents in the Rust core; item quantities use micro-units to avoid floating-point rounding errors.
-- When an invoice is issued, SQLite triggers prevent changes to or deletion of the invoice and its line items.
+- When an invoice is issued, SQLite triggers prevent changes to the invoice and its line items; deletion remains available.
 - Invoice and credit-note numbering is allocated inside SQLite transactions and constrained by document-series rules.
 - Backups are ZIP archives encrypted with a key derived using Argon2id and AES-256-GCM encryption.
 - The SQLite database uses foreign-key enforcement, WAL mode, and an integrity check at application startup.

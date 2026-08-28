@@ -68,8 +68,8 @@ export const getInvoiceDetail = (id: string) =>
   safeInvoke<InvoiceDetail>('get_invoice_detail_cmd', { id });
 export const saveDraft = (req: SaveDraftRequest) =>
   safeInvoke<InvoiceDetail>('save_draft_cmd', { req });
-export const deleteDraft = (id: string) =>
-  safeInvoke<void>('delete_draft_cmd', { id });
+export const deleteInvoice = (id: string) =>
+  safeInvoke<void>('delete_invoice_cmd', { id });
 export const issueInvoice = (invoiceId: string, seriesId: string) =>
   safeInvoke<InvoiceDetail>('issue_invoice_cmd', { req: { invoiceId, seriesId } });
 export const createCreditNote = (req: {

@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
 import { DashboardSummary, Invoice, InvoiceDetail } from '@/bindings/api';
-import { getDashboardSummary, getInvoices, getInvoiceDetail, deleteDraft, exportInvoicesXlsx } from '@/lib/ipc';
+import { getDashboardSummary, getInvoices, getInvoiceDetail, deleteInvoice, exportInvoicesXlsx } from '@/lib/ipc';
 import { useSeller } from '@/app/providers';
 import { DataTable, SortableHeader } from '@/components/data-table/DataTable';
 import { Button } from '@/components/ui/button';
@@ -49,7 +49,7 @@ export function InvoicesPage() {
   const [isEditorOpen, setIsEditorOpen] = useState(false);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [selectedDetail, setSelectedDetail] = useState<InvoiceDetail | null>(null);
-  const [draftToDelete, setDraftToDelete] = useState<Invoice | null>(null);
+  const [invoiceToDelete, setInvoiceToDelete] = useState<Invoice | null>(null);
   const [deleteStep, setDeleteStep] = useState<1 | 2>(1);
   const [deleteConfirmation, setDeleteConfirmation] = useState('');
   const [isDeleting, setIsDeleting] = useState(false);
@@ -106,21 +106,21 @@ export function InvoicesPage() {
 
   const closeDeleteModal = () => {
     if (isDeleting) return;
-    setDraftToDelete(null);
+    setInvoiceToDelete(null);
     setDeleteStep(1);
     setDeleteConfirmation('');
   };
 
-  const handleDeleteDraft = async () => {
-    if (!draftToDelete || deleteConfirmation.trim().toLocaleLowerCase('lt-LT') !== 'patvirtinu') return;
+  const handleDeleteInvoice = async () => {
+    if (!invoiceToDelete || deleteConfirmation.trim().toLocaleLowerCase('lt-LT') !== 'patvirtinu') return;
     try {
       setIsDeleting(true);
-      await deleteDraft(draftToDelete.id);
-      toast.success('Ištrinta', 'Sąskaitos juodraštis sėkmingai ištrintas');
+      await deleteInvoice(invoiceToDelete.id);
+      toast.success('Ištrinta', 'Sąskaita sėkmingai ištrinta');
       closeDeleteModal();
       loadInvoices();
     } catch (err: any) {
-      toast.error('Klaida', err?.message || 'Nepavyko ištrinti juodraščio');
+      toast.error('Klaida', err?.message || 'Nepavyko ištrinti sąskaitos');
     }
     finally {
       setIsDeleting(false);
@@ -281,8 +281,8 @@ export function InvoicesPage() {
           const inv = row.original;
           return (
             <div className="flex items-center justify-end gap-1">
-              {inv.status === 'draft' ? (
-                <>
+              <>
+                {inv.status === 'draft' ? (
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -294,22 +294,7 @@ export function InvoicesPage() {
                   >
                     <Edit className="h-3.5 w-3.5" />
                   </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setDraftToDelete(inv);
-                      setDeleteStep(1);
-                      setDeleteConfirmation('');
-                    }}
-                    className="text-muted-foreground hover:text-destructive"
-                    title="Ištrinti juodraštį"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </Button>
-                </>
-              ) : (
+                ) : (
                 <Button
                   variant="ghost"
                   size="icon-sm"
@@ -321,7 +306,22 @@ export function InvoicesPage() {
                 >
                   <Eye className="h-3.5 w-3.5 text-primary" />
                 </Button>
-              )}
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setInvoiceToDelete(inv);
+                    setDeleteStep(1);
+                    setDeleteConfirmation('');
+                  }}
+                  className="text-muted-foreground hover:text-destructive"
+                  title="Ištrinti sąskaitą"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </>
             </div>
           );
         },
@@ -468,8 +468,9 @@ export function InvoicesPage() {
           isOpen={isEditorOpen}
           invoiceDetail={selectedDetail}
           onClose={() => setIsEditorOpen(false)}
-          onSaved={() => {
-            loadInvoices();
+          onSaved={(detail) => {
+            setInvoices((current) => [detail.invoice, ...current.filter((invoice) => invoice.id !== detail.invoice.id)]);
+            void loadInvoices();
           }}
         />
       )}
@@ -503,20 +504,20 @@ export function InvoicesPage() {
       )}
 
       <Modal
-        isOpen={!!draftToDelete}
+        isOpen={!!invoiceToDelete}
         onClose={closeDeleteModal}
-        title={deleteStep === 1 ? 'Ištrinti juodraštį?' : 'Galutinis patvirtinimas'}
+        title={deleteStep === 1 ? 'Ištrinti sąskaitą?' : 'Galutinis patvirtinimas'}
         description={
           deleteStep === 1
-            ? `Juodraštis ${draftToDelete?.fullNumber || 'be numerio'} bus negrįžtamai pašalintas.`
-            : 'Įveskite „Patvirtinu“, kad ištrintumėte juodraštį.'
+            ? `Sąskaita ${invoiceToDelete?.fullNumber || 'be numerio'} bus negrįžtamai pašalinta.`
+            : 'Įveskite „Patvirtinu“, kad ištrintumėte sąskaitą.'
         }
         maxWidth="sm"
       >
         {deleteStep === 1 ? (
           <div className="space-y-4">
             <p className="text-sm text-muted-foreground">
-              Ar tikrai norite tęsti? Ištrintų juodraščių atkurti negalima.
+              Ar tikrai norite tęsti? Ištrintos sąskaitos atkurti negalima.
             </p>
             <div className="flex justify-end gap-2">
               <Button variant="outline" size="sm" onClick={closeDeleteModal}>
@@ -532,7 +533,7 @@ export function InvoicesPage() {
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
-              void handleDeleteDraft();
+              void handleDeleteInvoice();
             }}
           >
             <Input

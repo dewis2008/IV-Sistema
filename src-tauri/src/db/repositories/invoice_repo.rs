@@ -497,22 +497,36 @@ pub fn save_draft(conn: &mut Connection, req: &SaveDraftRequest) -> Result<Invoi
     get_invoice_detail(conn, &id)
 }
 
-pub fn delete_draft(conn: &Connection, id: &str) -> Result<(), AppError> {
-    let status: String = conn
-        .query_row(
-            "SELECT status FROM invoices WHERE id = ?1",
-            params![id],
-            |row| row.get(0),
-        )
-        .map_err(|_| AppError::NotFound("Sąskaita nerasta".into()))?;
-
-    if status == "issued" {
-        return Err(AppError::ImmutableLock(
-            "Išrašytos sąskaitos trinti negalima!".into(),
-        ));
+pub fn delete_invoice(conn: &mut Connection, id: &str) -> Result<(), AppError> {
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    tx.execute(
+        "DELETE FROM payments
+         WHERE invoice_id IN (
+             WITH RECURSIVE descendants(id) AS (
+                 SELECT id FROM invoices WHERE id = ?1
+                 UNION ALL
+                 SELECT i.id FROM invoices i JOIN descendants d ON i.original_invoice_id = d.id
+             )
+             SELECT id FROM descendants
+         )",
+        params![id],
+    )?;
+    let deleted = tx.execute(
+        "DELETE FROM invoices
+         WHERE id IN (
+             WITH RECURSIVE descendants(id) AS (
+                 SELECT id FROM invoices WHERE id = ?1
+                 UNION ALL
+                 SELECT i.id FROM invoices i JOIN descendants d ON i.original_invoice_id = d.id
+             )
+             SELECT id FROM descendants
+         )",
+        params![id],
+    )?;
+    if deleted == 0 {
+        return Err(AppError::NotFound("Sąskaita nerasta".into()));
     }
-
-    conn.execute("DELETE FROM invoices WHERE id = ?1", params![id])?;
+    tx.commit()?;
     Ok(())
 }
 

@@ -12,7 +12,7 @@ use commands::clients::{
 };
 use commands::exports::{export_clients_xlsx_cmd, export_invoices_xlsx_cmd};
 use commands::invoices::{
-    create_credit_note_cmd, delete_draft_cmd, get_invoice_detail_cmd, get_invoices_cmd,
+    create_credit_note_cmd, delete_invoice_cmd, get_invoice_detail_cmd, get_invoices_cmd,
     issue_invoice_cmd, save_draft_cmd,
 };
 use commands::payments::{
@@ -87,7 +87,7 @@ pub fn run() {
             get_invoices_cmd,
             get_invoice_detail_cmd,
             save_draft_cmd,
-            delete_draft_cmd,
+            delete_invoice_cmd,
             issue_invoice_cmd,
             create_credit_note_cmd,
             get_payments_by_invoice_cmd,

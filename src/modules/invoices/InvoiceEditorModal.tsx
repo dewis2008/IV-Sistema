@@ -45,6 +45,14 @@ export function InvoiceEditorModal({
 }: InvoiceEditorModalProps) {
   const toast = useToast();
   const { activeSeller, series } = useSeller();
+  const createEmptyItem = (): EditableItem => ({
+    description: '',
+    unit: 'val.',
+    quantityStr: '1:00',
+    unitPriceStr: activeSeller?.defaultHourlyRateCents != null
+      ? (activeSeller.defaultHourlyRateCents / 100).toFixed(2).replace('.', ',')
+      : '0,00',
+  });
 
   const [clients, setClients] = useState<Client[]>([]);
   const [clientId, setClientId] = useState('');
@@ -55,14 +63,7 @@ export function InvoiceEditorModal({
   const [notes, setNotes] = useState('');
   const [paymentTerms, setPaymentTerms] = useState('Pavedimu');
 
-  const [items, setItems] = useState<EditableItem[]>([
-    {
-      description: '',
-      unit: 'vnt.',
-      quantityStr: '1',
-      unitPriceStr: '0,00',
-    },
-  ]);
+  const [items, setItems] = useState<EditableItem[]>(() => [createEmptyItem()]);
 
   const [isSaving, setIsSaving] = useState(false);
   const [isIssueModalOpen, setIsIssueModalOpen] = useState(false);
@@ -119,14 +120,7 @@ export function InvoiceEditorModal({
       setDueDate(addDaysToDate(getTodayDateString(), 14));
       setNotes('');
       setPaymentTerms('Pavedimu');
-      setItems([
-        {
-          description: '',
-          unit: 'vnt.',
-          quantityStr: '1',
-          unitPriceStr: '0,00',
-        },
-      ]);
+      setItems([createEmptyItem()]);
     }
   }, [invoiceDetail, isOpen, activeSeller]);
 
@@ -160,15 +154,7 @@ export function InvoiceEditorModal({
   const totals = calculateDocumentTotals(calculatedItems.flatMap((item) => (item.calc ? [item.calc] : [])));
 
   const handleAddItem = () => {
-    setItems((prev) => [
-      ...prev,
-      {
-        description: '',
-        unit: 'vnt.',
-        quantityStr: '1',
-        unitPriceStr: '0,00',
-      },
-    ]);
+    setItems((prev) => [...prev, createEmptyItem()]);
   };
 
   const handleRemoveItem = (index: number) => {
@@ -226,7 +212,7 @@ export function InvoiceEditorModal({
       return {
         id: it.id || null,
         description: it.description.trim() || 'Paslaugos / Prekės',
-        unit: it.unit.trim() || 'vnt.',
+        unit: it.unit.trim() || 'val.',
         quantityMicros: calc.quantityMicros,
         unitPriceCents: calc.unitPriceCents,
       };
@@ -401,7 +387,7 @@ export function InvoiceEditorModal({
                             <Input
                               value={item.unit}
                               onChange={(e) => updateItem(idx, 'unit', e.target.value)}
-                              placeholder="vnt."
+                              placeholder="val."
                               className="h-7"
                             />
                           </td>

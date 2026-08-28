@@ -74,6 +74,11 @@ pub const MIGRATIONS: &[Migration] = &[
         name: "0012_harden_document_series",
         sql: include_str!("../../migrations/0012_harden_document_series.sql"),
     },
+    Migration {
+        version: 13,
+        name: "0013_allow_invoice_deletion",
+        sql: include_str!("../../migrations/0013_allow_invoice_deletion.sql"),
+    },
 ];
 
 fn compute_checksum(sql: &str) -> String {
@@ -170,7 +175,7 @@ mod tests {
         run_migrations(&mut conn).unwrap();
 
         let ver = get_current_schema_version(&conn).unwrap();
-        assert_eq!(ver, 12);
+        assert_eq!(ver, 13);
 
         // Pakartotinis paleidimas yra idempotentinis
         assert!(run_migrations(&mut conn).is_ok());
@@ -278,30 +283,64 @@ mod tests {
         let res_upd_status = conn.execute("UPDATE invoices SET status = 'draft' WHERE id = 'inv-issued'", []);
         assert!(res_upd_status.is_err(), "Turėjo užblokuoti status pakeitimą į draft");
 
-        // Trigeris 2: draudžia trinti išrašytą sąskaitą
+        // Išrašytą sąskaitą galima ištrinti kartu su jos eilutėmis.
         let res_del_inv = conn.execute("DELETE FROM invoices WHERE id = 'inv-issued'", []);
-        assert!(res_del_inv.is_err(), "Turėjo užblokuoti išrašytos sąskaitos trynimą");
+        assert!(res_del_inv.is_ok(), "Išrašytą sąskaitą turi būti galima ištrinti");
+
+        // Toliau tikriname nekintamumą su antra išrašyta sąskaita.
+        conn.execute(
+            "INSERT INTO invoices (id, seller_profile_id, client_id, kind, status, issue_date, service_date, due_date)
+             VALUES ('inv-issued-2', 'seller-1', 'client-1', 'invoice', 'draft', '2026-08-26', '2026-08-26', '2026-09-09')",
+            [],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO invoice_items (id, invoice_id, position, description, quantity_micros, unit_price_cents)
+             VALUES ('item-issued-2', 'inv-issued-2', 1, 'Paslauga', 1000000, 5000)",
+            [],
+        ).unwrap();
+        conn.execute("UPDATE invoices SET status = 'issued' WHERE id = 'inv-issued-2'", []).unwrap();
 
         // Trigeris 3: draudžia atnaujinti išrašytos sąskaitos eilutes
-        let res_upd_item = conn.execute("UPDATE invoice_items SET description = 'Bandymas' WHERE id = 'item-issued'", []);
+        let res_upd_item = conn.execute("UPDATE invoice_items SET description = 'Bandymas' WHERE id = 'item-issued-2'", []);
         assert!(res_upd_item.is_err(), "Turėjo užblokuoti išrašytos sąskaitos eilutės atnaujinimą");
 
-        // Trigeris 4: draudžia trinti išrašytos sąskaitos eilutes
-        let res_del_item = conn.execute("DELETE FROM invoice_items WHERE id = 'item-issued'", []);
-        assert!(res_del_item.is_err(), "Turėjo užblokuoti išrašytos sąskaitos eilutės trynimą");
+        // Eilutės ištrynimas leidžiamas, kad būtų galima ištrinti visą sąskaitą.
+        let res_del_item = conn.execute("DELETE FROM invoice_items WHERE id = 'item-issued-2'", []);
+        assert!(res_del_item.is_ok(), "Išrašytos sąskaitos eilutę turi būti galima ištrinti");
 
         // Trigeris 5: draudžia pridėti eilutę prie išrašytos sąskaitos
         let res_ins_item = conn.execute(
             "INSERT INTO invoice_items (id, invoice_id, position, description, quantity_micros, unit_price_cents)
-             VALUES ('item-forbidden', 'inv-issued', 2, 'Bandymas', 1000000, 1000)",
+             VALUES ('item-forbidden', 'inv-issued-2', 2, 'Bandymas', 1000000, 1000)",
             [],
         );
         assert!(res_ins_item.is_err(), "Turėjo užblokuoti eilutės pridėjimą prie išrašytos sąskaitos");
 
         let res_move_item = conn.execute(
-            "UPDATE invoice_items SET invoice_id = 'inv-issued' WHERE id = 'item-draft'",
+            "UPDATE invoice_items SET invoice_id = 'inv-issued-2' WHERE id = 'item-draft'",
             [],
         );
         assert!(res_move_item.is_err(), "Turėjo užblokuoti juodraščio eilutės perkėlimą į išrašytą sąskaitą");
+
+        // Trinant pirminę sąskaitą pašalinamos ir susijusios kreditinės sąskaitos bei mokėjimai.
+        conn.execute(
+            "INSERT INTO invoices (id, seller_profile_id, client_id, kind, status, issue_date, service_date, due_date)
+             VALUES ('inv-to-delete', 'seller-1', 'client-1', 'invoice', 'issued', '2026-08-26', '2026-08-26', '2026-09-09')",
+            [],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO invoices (id, seller_profile_id, client_id, kind, status, issue_date, service_date, due_date, original_invoice_id)
+             VALUES ('credit-to-delete', 'seller-1', 'client-1', 'credit_note', 'issued', '2026-08-26', '2026-08-26', '2026-09-09', 'inv-to-delete')",
+            [],
+        ).unwrap();
+        conn.execute(
+            "INSERT INTO payments (id, invoice_id, amount_cents, payment_date, payment_method)
+             VALUES ('payment-to-delete', 'inv-to-delete', 1000, '2026-08-26', 'bank_transfer')",
+            [],
+        ).unwrap();
+
+        crate::db::repositories::invoice_repo::delete_invoice(&mut conn, "inv-to-delete").unwrap();
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM invoices WHERE id IN ('inv-to-delete', 'credit-to-delete')", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
+        assert_eq!(conn.query_row("SELECT COUNT(*) FROM payments WHERE id = 'payment-to-delete'", [], |row| row.get::<_, i64>(0)).unwrap(), 0);
     }
 }

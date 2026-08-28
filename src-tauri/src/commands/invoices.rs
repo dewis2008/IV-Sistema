@@ -1,5 +1,5 @@
 use crate::db::repositories::invoice_repo::{
-    create_credit_note, delete_draft, get_invoice_detail, issue_invoice, list_invoices,
+    create_credit_note, delete_invoice, get_invoice_detail, issue_invoice, list_invoices,
     save_draft,
 };
 use crate::domain::contracts::{
@@ -38,9 +38,9 @@ pub fn save_draft_cmd(
 }
 
 #[tauri::command]
-pub fn delete_draft_cmd(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
-    let conn = state.conn.lock().unwrap();
-    delete_draft(&conn, &id)
+pub fn delete_invoice_cmd(state: State<'_, AppState>, id: String) -> Result<(), AppError> {
+    let mut conn = state.conn.lock().unwrap();
+    delete_invoice(&mut conn, &id)
 }
 
 #[tauri::command]

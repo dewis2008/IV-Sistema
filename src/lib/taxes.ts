@@ -342,6 +342,53 @@ export interface TaxInputOptions {
   otherProgressiveIncomeCents?: number;
 }
 
+export interface InvoiceTaxReserve {
+  /** Suggested amount to set aside from this document, in cents. */
+  reserveCents: number;
+  /** The current full-year forecast rate used to split the reserve. */
+  effectiveTaxRatePercent: number;
+  formatted: {
+    reserve: string;
+    effectiveTaxRate: string;
+  };
+}
+
+/**
+ * Splits the current full-year tax forecast between documents in proportion to
+ * their value. This is a planning reserve, not a separate tax calculation for
+ * one invoice: IV GPM, VSD and PSD are calculated from the annual result.
+ */
+export function calculateInvoiceTaxReserve(
+  invoiceCents: number,
+  annualTaxBreakdown: Pick<IvTaxBreakdown, 'grossRevenueCents' | 'totalTaxesCents'>
+): InvoiceTaxReserve | null {
+  if (
+    annualTaxBreakdown.totalTaxesCents === null ||
+    annualTaxBreakdown.grossRevenueCents <= 0
+  ) {
+    return null;
+  }
+
+  const amount = BigInt(Math.round(invoiceCents));
+  const grossRevenue = BigInt(annualTaxBreakdown.grossRevenueCents);
+  const totalTaxes = BigInt(annualTaxBreakdown.totalTaxesCents);
+  const sign = amount < 0n ? -1n : 1n;
+  const absoluteAmount = amount < 0n ? -amount : amount;
+  const reserve = sign * mulDivRound(absoluteAmount, totalTaxes, grossRevenue);
+  const effectiveTaxRate = Number(
+    mulDivRound(totalTaxes, 10_000n, grossRevenue)
+  ) / 100;
+
+  return {
+    reserveCents: Number(reserve),
+    effectiveTaxRatePercent: effectiveTaxRate,
+    formatted: {
+      reserve: formatMoneyEur(reserve),
+      effectiveTaxRate: `${effectiveTaxRate.toFixed(2).replace('.', ',')} %`,
+    },
+  };
+}
+
 export function calculateIvTaxes(
   revenueCents: number,
   optionsOrIsHealthInsured?: boolean | TaxInputOptions,

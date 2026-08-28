@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   calculateIvTaxes,
+  calculateInvoiceTaxReserve,
   getTaxRules,
   TAX_2026,
   TAX_RULES_BY_YEAR,
@@ -10,6 +11,25 @@ import {
 } from './taxes';
 
 describe('Lithuanian 2026 IV Tax Calculations', () => {
+  it('allocates the annual tax forecast proportionally to each invoice', () => {
+    const annual = calculateIvTaxes(42_000_00);
+
+    const reserve = calculateInvoiceTaxReserve(1_000_00, annual);
+    const creditReserve = calculateInvoiceTaxReserve(-1_000_00, annual);
+
+    expect(reserve).toMatchObject({
+      reserveCents: 20_172,
+      effectiveTaxRatePercent: 20.17,
+    });
+    expect(creditReserve?.reserveCents).toBe(-20_172);
+  });
+
+  it('does not show a per-invoice reserve when annual GPM is unknown', () => {
+    const annual = calculateIvTaxes(100_000_00);
+
+    expect(calculateInvoiceTaxReserve(1_000_00, annual)).toBeNull();
+  });
+
   it('matches the exact example for 42 000 € gross revenue', () => {
     const revenueCents = 42_000_00; // 42 000.00 €
     const result = calculateIvTaxes(revenueCents, true, 12);

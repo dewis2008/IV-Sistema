@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { ColumnDef } from '@tanstack/react-table';
-import { Invoice, InvoiceDetail } from '@/bindings/api';
-import { getInvoices, getInvoiceDetail, deleteDraft, exportInvoicesXlsx } from '@/lib/ipc';
+import { DashboardSummary, Invoice, InvoiceDetail } from '@/bindings/api';
+import { getDashboardSummary, getInvoices, getInvoiceDetail, deleteDraft, exportInvoicesXlsx } from '@/lib/ipc';
 import { useSeller } from '@/app/providers';
 import { DataTable, SortableHeader } from '@/components/data-table/DataTable';
 import { Button } from '@/components/ui/button';
@@ -19,6 +19,7 @@ import {
   Eye,
 } from 'lucide-react';
 import { formatMoneyEur } from '@/lib/money';
+import { calculateInvoiceTaxReserve, calculateIvTaxes, isTaxYearSupported } from '@/lib/taxes';
 import { useToast } from '@/components/ui/toast';
 import { save } from '@tauri-apps/plugin-dialog';
 import { InvoiceEditorModal } from './InvoiceEditorModal';
@@ -29,6 +30,7 @@ export function InvoicesPage() {
   const { activeSeller } = useSeller();
 
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [taxSummary, setTaxSummary] = useState<DashboardSummary | null>(null);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
   const pageSize = 25;
@@ -50,7 +52,7 @@ export function InvoicesPage() {
   const loadInvoices = useCallback(async () => {
     try {
       setIsLoading(true);
-      const res = await getInvoices({
+      const invoiceQuery = {
         sellerProfileId: activeSeller?.id || null,
         clientId: null,
         status: statusFilter !== 'all' ? statusFilter : null,
@@ -63,10 +65,15 @@ export function InvoicesPage() {
         sortDirection: 'desc',
         page,
         pageSize,
-      });
+      };
+      const [res, dashboard] = await Promise.all([
+        getInvoices(invoiceQuery),
+        getDashboardSummary(activeSeller?.id || null),
+      ]);
 
       setInvoices(res.invoices);
       setTotalCount(res.totalCount);
+      setTaxSummary(dashboard);
     } catch (err: any) {
       toast.error('Klaida', err?.message || 'Nepavyko užkrauti sąskaitų');
     } finally {
@@ -136,6 +143,19 @@ export function InvoicesPage() {
     }
   };
 
+  const taxProfile = activeSeller?.taxProfile ?? {
+    minimumPsdMonths: activeSeller?.isHealthInsured ? 0 : 12,
+    pensionAccumulation3Percent: false,
+    vsdExempt: false,
+  };
+  const taxBreakdown = useMemo(() => {
+    if (!taxSummary || !isTaxYearSupported(taxSummary.taxYear)) return null;
+    return calculateIvTaxes(taxSummary.taxYearRevenueCents, {
+      ...taxProfile,
+      taxYear: taxSummary.taxYear,
+    });
+  }, [taxSummary, taxProfile.minimumPsdMonths, taxProfile.pensionAccumulation3Percent, taxProfile.vsdExempt]);
+
   const columns = useMemo<ColumnDef<Invoice>[]>(
     () => [
       {
@@ -187,6 +207,32 @@ export function InvoicesPage() {
             {formatMoneyEur(row.original.totalCents)}
           </div>
         ),
+      },
+      {
+        id: 'taxReserve',
+        header: 'Mokesčiams (prog.)',
+        cell: ({ row }) => {
+          if (row.original.status !== 'issued') {
+            return <span className="text-muted-foreground">—</span>;
+          }
+
+          const reserve = taxBreakdown
+            ? calculateInvoiceTaxReserve(row.original.totalCents, taxBreakdown)
+            : null;
+
+          if (!reserve) {
+            return <span className="text-muted-foreground" title="Trūksta duomenų tiksliai metinei mokesčių prognozei">—</span>;
+          }
+
+          return (
+            <div
+              className={row.original.totalCents < 0 ? 'text-center font-mono text-emerald-600' : 'text-center font-mono font-semibold text-amber-600'}
+              title={`Rezervas pagal dabartinę ${reserve.formatted.effectiveTaxRate} metinę mokesčių prognozę`}
+            >
+              {reserve.formatted.reserve}
+            </div>
+          );
+        },
       },
       {
         accessorKey: 'paymentStatus',
@@ -261,7 +307,7 @@ export function InvoicesPage() {
         },
       },
     ],
-    []
+    [taxBreakdown]
   );
 
   const pageCount = Math.ceil(totalCount / pageSize) || 1;
@@ -274,6 +320,9 @@ export function InvoicesPage() {
           <h1 className="text-lg font-bold tracking-tight">Sąskaitos Faktūros</h1>
           <p className="text-xs text-muted-foreground">
             Išrašytų sąskaitų ir juodraščių registras ({totalCount})
+          </p>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            „Mokesčiams“ – proporcingas rezervas pagal dabartinę metinę prognozę; galutinę sumą lemia visų metų pajamos ir išlaidos.
           </p>
         </div>
 

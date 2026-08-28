@@ -225,7 +225,7 @@ export function ReportsPage() {
                     <tr>
                       <th className="p-2.5 text-left">Eilutė</th>
                       <th className="p-2.5 text-center">Tarifas / Pastaba</th>
-                      <th className="p-2.5 text-right">Suma (€)</th>
+                      <th className="p-2.5 text-right whitespace-nowrap">Suma (€)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y font-mono">
@@ -236,7 +236,7 @@ export function ReportsPage() {
                       <td className="p-2.5 text-center text-muted-foreground font-sans">
                         {incomeRecognitionLabel}
                       </td>
-                      <td className="p-2.5 text-right font-bold text-foreground">
+                      <td className="p-2.5 text-right whitespace-nowrap font-bold text-foreground">
                         {taxYearTaxes.formatted.grossRevenue}
                       </td>
                     </tr>
@@ -248,7 +248,7 @@ export function ReportsPage() {
                       <td className="p-2.5 text-center font-sans">
                         30% be kvitų (prezumpciniai)
                       </td>
-                      <td className="p-2.5 text-right">
+                      <td className="p-2.5 text-right whitespace-nowrap">
                         -{taxYearTaxes.formatted.deductions}
                       </td>
                     </tr>
@@ -260,7 +260,7 @@ export function ReportsPage() {
                       <td className="p-2.5 text-center text-muted-foreground font-sans">
                         70% pajamų
                       </td>
-                      <td className="p-2.5 text-right font-semibold text-foreground">
+                      <td className="p-2.5 text-right whitespace-nowrap font-semibold text-foreground">
                         {taxYearTaxes.formatted.taxableProfit}
                       </td>
                     </tr>
@@ -272,7 +272,7 @@ export function ReportsPage() {
                       <td className="p-2.5 text-center text-muted-foreground font-sans">
                         {vsdRateLabel}
                       </td>
-                      <td className="p-2.5 text-right text-destructive font-medium">
+                      <td className="p-2.5 text-right whitespace-nowrap text-destructive font-medium">
                         {taxYearTaxes.formatted.vsd}
                       </td>
                     </tr>
@@ -284,7 +284,7 @@ export function ReportsPage() {
                       <td className="p-2.5 text-center text-muted-foreground font-sans">
                         6.98% (nuo 90% pelno)
                       </td>
-                      <td className="p-2.5 text-right text-destructive font-medium">
+                      <td className="p-2.5 text-right whitespace-nowrap text-destructive font-medium">
                         {taxYearTaxes.formatted.psd}
                       </td>
                     </tr>
@@ -298,7 +298,7 @@ export function ReportsPage() {
                           ? '20 / 25 / 32 % nuo bendros metinės pajamų bazės'
                           : `20 % bazinis tarifas − pajamų mokesčio kreditas (${taxYearTaxes.formatted.gpmCredit})`}
                       </td>
-                      <td className="p-2.5 text-right text-destructive font-medium">
+                      <td className="p-2.5 text-right whitespace-nowrap text-destructive font-medium">
                         {taxYearTaxes.formatted.gpm}
                       </td>
                     </tr>
@@ -318,7 +318,7 @@ export function ReportsPage() {
                       <td className="p-2.5 text-center font-sans text-xs">
                         Sodra + VMI
                       </td>
-                      <td className="p-2.5 text-right font-bold">
+                      <td className="p-2.5 text-right whitespace-nowrap font-bold">
                         {taxYearTaxes.formatted.totalTaxes}
                       </td>
                     </tr>
@@ -331,7 +331,7 @@ export function ReportsPage() {
                       <td className="p-2.5 text-center font-sans text-xs">
                         Pajamos - Mokesčiai
                       </td>
-                      <td className="p-2.5 text-right text-emerald-600 dark:text-emerald-400 font-bold">
+                      <td className="p-2.5 text-right whitespace-nowrap text-emerald-600 dark:text-emerald-400 font-bold">
                         {taxYearTaxes.formatted.netIncome}
                       </td>
                     </tr>

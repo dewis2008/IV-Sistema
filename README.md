@@ -92,12 +92,12 @@ The release script runs the Rust and frontend test suites, checks TypeScript typ
 
 | Shortcut | Action |
 | --- | --- |
-| `⌘ N` | Create a new invoice |
-| `⌘ 1` | Open the dashboard |
-| `⌘ 2` | Open invoices |
-| `⌘ 3` | Open clients |
-| `⌘ 4` | Open reports |
-| `⌘ 5` | Open settings |
+| `⌘ / Ctrl + N` | Create a new invoice |
+| `⌘ / Ctrl + 1` | Open the dashboard |
+| `⌘ / Ctrl + 2` | Open invoices |
+| `⌘ / Ctrl + 3` | Open clients |
+| `⌘ / Ctrl + 4` | Open reports |
+| `⌘ / Ctrl + 5` | Open settings |
 | `?` | Show keyboard shortcuts |
 | `Esc` | Close an open dialog |
 

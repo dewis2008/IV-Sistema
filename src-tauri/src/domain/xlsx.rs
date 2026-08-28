@@ -58,7 +58,7 @@ fn wrapped_text_format() -> Format {
 }
 
 fn date_format() -> Format {
-    text_format().set_num_format("yyyy:mm:dd")
+    text_format().set_num_format("yyyy/mm/dd")
 }
 
 fn money_format() -> Format {
@@ -308,7 +308,7 @@ mod tests {
             .unwrap()
             .read_to_string(&mut styles)
             .unwrap();
-        assert!(styles.contains("yyyy:mm:dd"));
+        assert!(styles.contains("yyyy/mm/dd"));
     }
 
     #[test]

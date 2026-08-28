@@ -33,6 +33,17 @@ pub fn format_cents_for_csv(cents: i64) -> String {
     format!("{}{}.{:02}", prefix, euros, rem)
 }
 
+fn payment_status_lt(status: &str) -> &str {
+    match status {
+        "unpaid" => "Neapmokėta",
+        "partial" => "Dalinai apmokėta",
+        "paid" => "Apmokėta",
+        "overdue" => "Pradelsta",
+        "credited" => "Kredituota",
+        _ => status,
+    }
+}
+
 pub fn export_invoices_to_csv(invoices: &[Invoice]) -> String {
     let mut out = String::new();
     // UTF-8 BOM
@@ -62,7 +73,7 @@ pub fn export_invoices_to_csv(invoices: &[Invoice]) -> String {
             escape_csv_field(&inv.due_date),
             format_cents_for_csv(inv.total_cents),
             format_cents_for_csv(inv.paid_cents),
-            escape_csv_field(&inv.payment_status),
+            escape_csv_field(payment_status_lt(&inv.payment_status)),
             escape_csv_field(inv.notes.as_deref().unwrap_or(""))
         );
         out.push_str(&row);
@@ -127,5 +138,14 @@ mod tests {
         assert_eq!(format_cents_for_csv(10050), "100.50");
         assert_eq!(format_cents_for_csv(0), "0.00");
         assert_eq!(format_cents_for_csv(-420), "-4.20");
+    }
+
+    #[test]
+    fn test_payment_status_lt() {
+        assert_eq!(payment_status_lt("paid"), "Apmokėta");
+        assert_eq!(payment_status_lt("partial"), "Dalinai apmokėta");
+        assert_eq!(payment_status_lt("overdue"), "Pradelsta");
+        assert_eq!(payment_status_lt("unpaid"), "Neapmokėta");
+        assert_eq!(payment_status_lt("credited"), "Kredituota");
     }
 }

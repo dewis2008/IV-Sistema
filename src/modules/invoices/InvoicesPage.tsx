@@ -26,8 +26,10 @@ import { InvoiceEditorModal } from './InvoiceEditorModal';
 import { InvoiceDetailModal } from './InvoiceDetailModal';
 import { Modal } from '@/components/ui/modal';
 
-const toInvoiceFilterDate = (value: string) =>
-  /^\d{4}\/\d{2}\/\d{2}$/.test(value) ? value.replaceAll('/', '-') : null;
+const formatInvoiceFilterDate = (value: string) => {
+  const [year, month, day] = value.split('-');
+  return year && month && day ? `${year}/${month}/${day}` : '';
+};
 
 export function InvoicesPage() {
   const toast = useToast();
@@ -66,8 +68,8 @@ export function InvoicesPage() {
         status: statusFilter !== 'all' ? statusFilter : null,
         paymentStatus: paymentStatusFilter !== 'all' ? paymentStatusFilter : null,
         kind: kindFilter !== 'all' ? kindFilter : null,
-        dateFrom: toInvoiceFilterDate(dateFrom),
-        dateTo: toInvoiceFilterDate(dateTo),
+        dateFrom: dateFrom || null,
+        dateTo: dateTo || null,
         search: search.trim() || null,
         sortBy: 'issue_date',
         sortDirection: 'desc',
@@ -144,8 +146,8 @@ export function InvoicesPage() {
             status: statusFilter !== 'all' ? statusFilter : null,
             paymentStatus: paymentStatusFilter !== 'all' ? paymentStatusFilter : null,
             kind: kindFilter !== 'all' ? kindFilter : null,
-            dateFrom: toInvoiceFilterDate(dateFrom),
-            dateTo: toInvoiceFilterDate(dateTo),
+            dateFrom: dateFrom || null,
+            dateTo: dateTo || null,
             search: search.trim() || null,
             sortBy: 'issue_date',
             sortDirection: 'desc',
@@ -430,30 +432,46 @@ export function InvoicesPage() {
         </div>
 
         <div className="grid min-w-0 grid-cols-2 gap-1.5">
-          <Input
-            type="text"
-            value={dateFrom}
-            onChange={(e) => {
-              setDateFrom(e.target.value.replaceAll('-', '/'));
-              setPage(1);
-            }}
-            inputMode="numeric"
-            pattern="[0-9]{4}/[0-9]{2}/[0-9]{2}"
-            placeholder="YYYY/MM/DD"
-            className="h-8 min-w-0 text-[11px]"
-          />
-          <Input
-            type="text"
-            value={dateTo}
-            onChange={(e) => {
-              setDateTo(e.target.value.replaceAll('-', '/'));
-              setPage(1);
-            }}
-            inputMode="numeric"
-            pattern="[0-9]{4}/[0-9]{2}/[0-9]{2}"
-            placeholder="YYYY/MM/DD"
-            className="h-8 min-w-0 text-[11px]"
-          />
+          <div className="relative">
+            <Input
+              type="text"
+              value={formatInvoiceFilterDate(dateFrom)}
+              placeholder="YYYY/MM/DD"
+              readOnly
+              tabIndex={-1}
+              className="h-8 min-w-0 text-[11px] pointer-events-none"
+            />
+            <Input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => {
+                setDateFrom(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Data nuo"
+              className="absolute inset-0 h-8 min-w-0 cursor-pointer opacity-0"
+            />
+          </div>
+          <div className="relative">
+            <Input
+              type="text"
+              value={formatInvoiceFilterDate(dateTo)}
+              placeholder="YYYY/MM/DD"
+              readOnly
+              tabIndex={-1}
+              className="h-8 min-w-0 text-[11px] pointer-events-none"
+            />
+            <Input
+              type="date"
+              value={dateTo}
+              onChange={(e) => {
+                setDateTo(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Data iki"
+              className="absolute inset-0 h-8 min-w-0 cursor-pointer opacity-0"
+            />
+          </div>
         </div>
       </div>
 

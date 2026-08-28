@@ -58,7 +58,7 @@ fn wrapped_text_format() -> Format {
 }
 
 fn date_format() -> Format {
-    text_format().set_num_format("dd.mm.yyyy")
+    text_format().set_num_format("yyyy:mm:dd")
 }
 
 fn money_format() -> Format {
@@ -199,7 +199,6 @@ pub fn export_clients_to_xlsx(clients: &[Client], path: &Path) -> Result<(), Xls
         "Adresas",
         "El. paštas",
         "Telefonas",
-        "Archyvuotas",
         "Pastabos",
     ];
     add_header(worksheet, &headers)?;
@@ -216,18 +215,12 @@ pub fn export_clients_to_xlsx(clients: &[Client], path: &Path) -> Result<(), Xls
         worksheet.write_string_with_format(
             row,
             6,
-            if client.is_archived { "Taip" } else { "Ne" },
-            &text,
-        )?;
-        worksheet.write_string_with_format(
-            row,
-            7,
             client.notes.as_deref().unwrap_or(""),
             &wrapped_text_format(),
         )?;
     }
 
-    for (column, width) in [28.0, 18.0, 22.0, 34.0, 28.0, 18.0, 14.0, 34.0]
+    for (column, width) in [28.0, 18.0, 22.0, 34.0, 28.0, 18.0, 34.0]
         .iter()
         .enumerate()
     {
@@ -308,5 +301,43 @@ mod tests {
         assert!(worksheet.contains("width=\""));
         assert!(worksheet.contains("autoFilter"));
         assert!(worksheet.contains("pane"));
+
+        let mut styles = String::new();
+        archive
+            .by_name("xl/styles.xml")
+            .unwrap()
+            .read_to_string(&mut styles)
+            .unwrap();
+        assert!(styles.contains("yyyy:mm:dd"));
+    }
+
+    #[test]
+    fn client_workbook_excludes_archived_column() {
+        let client = Client {
+            id: "client-1".into(),
+            client_type: "company".into(),
+            name: "Pavyzdys, UAB".into(),
+            code: None,
+            address: "Vilnius".into(),
+            email: None,
+            phone: None,
+            notes: None,
+            is_archived: true,
+            created_at: "2026-08-28T00:00:00Z".into(),
+            updated_at: "2026-08-28T00:00:00Z".into(),
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("klientai.xlsx");
+        export_clients_to_xlsx(&[client], &path).unwrap();
+
+        let mut archive = zip::ZipArchive::new(File::open(path).unwrap()).unwrap();
+        let mut shared_strings = String::new();
+        archive
+            .by_name("xl/sharedStrings.xml")
+            .unwrap()
+            .read_to_string(&mut shared_strings)
+            .unwrap();
+        assert!(!shared_strings.contains("Archyvuotas"));
+        assert!(!shared_strings.contains("Taip"));
     }
 }

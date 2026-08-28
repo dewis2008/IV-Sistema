@@ -23,6 +23,7 @@ import {
   Upload,
   Plus,
   FolderOpen,
+  Edit,
 } from 'lucide-react';
 import { save, open } from '@tauri-apps/plugin-dialog';
 import { SellerModal } from '@/modules/sellers/SellerModal';
@@ -347,8 +348,8 @@ export function SettingsPage() {
                           )}
                         </td>
                         <td className="p-2.5 text-right">
-                          <Button variant="ghost" size="sm" onClick={() => handleEditClick(s)}>
-                            Redaguoti
+                          <Button variant="ghost" size="icon-sm" onClick={() => handleEditClick(s)} title="Redaguoti">
+                            <Edit className="h-3.5 w-3.5" />
                           </Button>
                         </td>
                       </tr>

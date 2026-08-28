@@ -52,7 +52,7 @@ export function Modal({
       />
       <div
         className={cn(
-          'relative z-50 w-full rounded-lg border bg-background p-6 shadow-lg duration-200 animate-in zoom-in-95',
+          'relative z-50 max-h-[calc(100vh-2rem)] w-full overflow-y-auto rounded-lg border bg-background p-6 shadow-lg duration-200 animate-in zoom-in-95',
           maxWidthClass
         )}
       >
